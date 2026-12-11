@@ -1,4 +1,7 @@
+import { Chess } from "chessops/chess";
+import { parseFen } from "chessops/fen";
 import { parsePgn } from "chessops/pgn";
+import { makeUci } from "chessops/util";
 import { describe, expect, it } from "vitest";
 import type { EngineEvaluator, MaiaSampler } from "./engines";
 import { generateRepertoire } from "./generate";
@@ -266,5 +269,66 @@ describe("surprise finder", () => {
         const [game] = parsePgn(pgn);
         expect(game.moves.children[0].data.san).toBe("e4");
         expect(game.moves.children).toHaveLength(2);
+    });
+});
+
+describe("expansion order and coverage", () => {
+    function legalUcis(fen: string): string[] {
+        const position = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+        const result: string[] = [];
+        for (const [from, dests] of position.allDests()) {
+            for (const to of dests) result.push(makeUci({ from, to }));
+        }
+        return result.sort();
+    }
+    /** The engine's best is the first legal move; the opponent plays the first 80 % of the time. */
+    const anyEngine = {
+        engine: { name: "Fake" },
+        evaluate: async (fens: string[]) =>
+            fens.map((fen) => ({ lines: [{ uci: legalUcis(fen)[0], cp: 0 }], bestCp: 0 })),
+        cancel: () => {},
+    } as unknown as EngineEvaluator;
+    const maia = {
+        engine: { name: "Maia" },
+        frequencies: async (fens: string[]) =>
+            fens.map((fen) => {
+                const [first, second] = legalUcis(fen);
+                return [
+                    { uci: first, count: 80 },
+                    { uci: second, count: 20 },
+                ];
+            }),
+    } as unknown as MaiaSampler;
+    const base: GeneratorConfig = {
+        ...config,
+        opponent: { ...config.opponent, mode: "maia", maxReplies: 2 },
+        depth: 20,
+        maxPositions: 100,
+    };
+    const deps = { source: source({}), evaluator: anyEngine, maia };
+
+    it("spends the position limit on the likely lines, not level by level", async () => {
+        const result = await generateRepertoire({ ...base, maxPositions: 12 }, deps);
+        expect(result.positions).toBe(12);
+        // Level by level, 12 positions end around the 5th half-move.
+        expect(result.deepestPly).toBeGreaterThanOrEqual(10);
+        expect(result.cutByLimit).toBeGreaterThan(0);
+        expect(result.coverage).toBeCloseTo(1);
+    });
+
+    it("measures the share of the games the replies cover", async () => {
+        const result = await generateRepertoire(
+            { ...base, depth: 4, opponent: { ...base.opponent, maxReplies: 1 } },
+            deps,
+        );
+        expect(result.coverage).toBeCloseTo(0.64);
+        expect(result.cutByLimit).toBe(0);
+    });
+
+    it("stops following a line that too few games reach", async () => {
+        const result = await generateRepertoire({ ...base, minReach: 50 }, deps);
+        expect(result.deepestPly).toBe(8);
+        expect(result.positions).toBe(8);
+        expect(result.cutByLimit).toBe(0);
     });
 });

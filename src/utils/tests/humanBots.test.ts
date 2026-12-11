@@ -26,7 +26,7 @@ describe("human bot profiles", () => {
 
         for (const profile of HUMAN_BOT_PROFILES) {
             expect(profile.elo).toBeGreaterThan(0);
-            expect(profile.profileVersion).toBe(3);
+            expect(profile.profileVersion).toBe(4);
             expect(profile.repertoire.version).toBe(2);
             expect(["weighted", "forcedLine", "none"]).toContain(profile.repertoire.mode);
             expect(profile.decisionStyle).not.toBeNull();
@@ -231,7 +231,7 @@ describe("human bot profiles", () => {
         const luna = getHumanBotProfile("luna");
         expect(buildHumanBotTraceHeaders(luna, "Black", true)).toEqual({
             BlackBotProfile: "luna",
-            BlackBotProfileVersion: "3",
+            BlackBotProfileVersion: "4",
             BlackBotCatalogVersion: "9.1.0",
             BlackBotLevel: "novice-900",
             BlackBotStyle: "adventurous",

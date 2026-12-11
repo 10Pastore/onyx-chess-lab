@@ -10,11 +10,16 @@ export type ConfirmDialogOptions = {
     confirmLabel?: string;
     /** Red confirm button, for deleting or replacing something. */
     danger?: boolean;
+    /** A third button, between Cancel and the confirm button (see `choiceDialog`). */
+    alternativeLabel?: string;
 };
 
 export type PendingConfirm = ConfirmDialogOptions & { id: number };
 
-type Entry = PendingConfirm & { resolve: (confirmed: boolean) => void };
+/** The button chosen; closing the dialog counts as "cancel". */
+export type ConfirmAnswer = "confirm" | "alternative" | "cancel";
+
+type Entry = PendingConfirm & { resolve: (answer: ConfirmAnswer) => void };
 
 let nextId = 1;
 const queue: Entry[] = [];
@@ -26,6 +31,11 @@ function notify() {
 
 /** Resolves `true` when the user confirms and `false` when they cancel or close the dialog. */
 export function confirmDialog(options: ConfirmDialogOptions): Promise<boolean> {
+    return choiceDialog(options).then((answer) => answer === "confirm");
+}
+
+/** Like `confirmDialog`, with a third button when `alternativeLabel` is given. */
+export function choiceDialog(options: ConfirmDialogOptions): Promise<ConfirmAnswer> {
     return new Promise((resolve) => {
         queue.push({ ...options, id: nextId++, resolve });
         notify();
@@ -44,10 +54,10 @@ export function subscribeConfirm(listener: () => void) {
     };
 }
 
-export function answerConfirm(id: number, confirmed: boolean) {
+export function answerConfirm(id: number, answer: boolean | ConfirmAnswer) {
     const index = queue.findIndex((entry) => entry.id === id);
     if (index < 0) return;
     const [entry] = queue.splice(index, 1);
-    entry.resolve(confirmed);
+    entry.resolve(answer === true ? "confirm" : answer === false ? "cancel" : answer);
     notify();
 }

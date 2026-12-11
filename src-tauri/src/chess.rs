@@ -4,7 +4,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        Arc, LazyLock,
     },
     time::{Duration, Instant},
 };
@@ -382,6 +382,55 @@ pub struct EngineOptions {
     pub extra_options: Vec<EngineOption>,
 }
 
+/// One turn at a time to restart a tab's engine (stop, new position, `go`). Two requests close
+/// together (moving through a game quickly) could otherwise both stop and then both send their
+/// position and `go`: Stockfish takes a `go` during an infinite search as "wait for it to end",
+/// stops reading, and never answers again, not even `stop`; Onyx meanwhile reads its lines against
+/// the newer position and drops them all, so the analysis stays loading.
+static RESTARTS: LazyLock<dashmap::DashMap<(String, String), Arc<Mutex<()>>>> =
+    LazyLock::new(dashmap::DashMap::new);
+
+fn restart_turn(key: &(String, String)) -> Arc<Mutex<()>> {
+    RESTARTS.entry(key.clone()).or_default().clone()
+}
+
+/// Stops the running search and starts the new one, in the restart turn of its engine. The lock of
+/// the process is let go while the engine stops, so its last lines are read with the old position.
+async fn restart_search(
+    key: &(String, String),
+    process: &Arc<Mutex<EngineProcess>>,
+    options: &EngineOptions,
+    go_mode: &GoMode,
+) -> Result<Option<(f32, Vec<BestMoves>)>, Error> {
+    let turn = restart_turn(key);
+    let _turn = turn.lock().await;
+    {
+        let mut process = process.lock().await;
+        if *options == process.options && *go_mode == process.go_mode && process.running {
+            return Ok(Some((
+                process.last_progress,
+                process.last_best_moves.clone(),
+            )));
+        }
+        process.stop().await?;
+    }
+    // give time for engine to stop and process previous lines
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    let mut process = process.lock().await;
+    process.set_options(options.clone()).await?;
+    process.go(go_mode).await?;
+    Ok(None)
+}
+
+/// The process of a tab's engine, taken out of the map: a map entry must not stay borrowed while
+/// waiting on the process, or another command on the same shard blocks a runtime thread.
+fn engine_process(state: &AppState, key: &(String, String)) -> Option<Arc<Mutex<EngineProcess>>> {
+    state
+        .engine_processes
+        .get(key)
+        .map(|process| process.value().clone())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn kill_engines(tab: String, state: tauri::State<'_, AppState>) -> Result<(), Error> {
@@ -392,12 +441,11 @@ pub async fn kill_engines(tab: String, state: tauri::State<'_, AppState>) -> Res
         .collect();
     for key in keys.clone() {
         if key.0.starts_with(&tab) {
-            {
-                let process = state.engine_processes.get_mut(&key).unwrap();
-                let mut process = process.lock().await;
-                process.kill().await?;
+            if let Some(process) = engine_process(&state, &key) {
+                process.lock().await.kill().await?;
             }
             state.engine_processes.remove(&key);
+            RESTARTS.remove(&key);
         }
     }
     Ok(())
@@ -411,9 +459,8 @@ pub async fn kill_engine(
     state: tauri::State<'_, AppState>,
 ) -> Result<(), Error> {
     let key = (tab, engine);
-    if let Some(process) = state.engine_processes.get(&key) {
-        let mut process = process.lock().await;
-        process.kill().await?;
+    if let Some(process) = engine_process(&state, &key) {
+        process.lock().await.kill().await?;
     }
     Ok(())
 }
@@ -425,9 +472,8 @@ pub async fn stop_engine(
     state: tauri::State<'_, AppState>,
 ) -> Result<(), Error> {
     let key = (tab, engine);
-    if let Some(process) = state.engine_processes.get(&key) {
-        let mut process = process.lock().await;
-        process.stop().await?;
+    if let Some(process) = engine_process(&state, &key) {
+        process.lock().await.stop().await?;
     }
     Ok(())
 }
@@ -440,7 +486,7 @@ pub async fn get_engine_logs(
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<EngineLog>, Error> {
     let key = (tab, engine);
-    if let Some(process) = state.engine_processes.get(&key) {
+    if let Some(process) = engine_process(&state, &key) {
         let process = process.lock().await;
         Ok(process.base.get_logs())
     } else {
@@ -468,42 +514,41 @@ pub async fn get_best_moves(
     // searching forever: stop the running search instead (ported from En Croissant #975).
     if let Err(error) = parse_fen_and_apply_moves(&options.fen, &options.moves) {
         warn!("Invalid position for engine: {:?}", error);
-        if let Some(process) = state.engine_processes.get(&key) {
+        if let Some(process) = engine_process(&state, &key) {
             process.lock().await.stop().await?;
         }
         return Ok(None);
     }
 
-    if state.engine_processes.contains_key(&key) {
-        {
-            let process = state.engine_processes.get_mut(&key).unwrap();
-            let mut process = process.lock().await;
-            if options == process.options && go_mode == process.go_mode && process.running {
-                return Ok(Some((
-                    process.last_progress,
-                    process.last_best_moves.clone(),
-                )));
-            }
-            process.stop().await?;
-        }
-        // give time for engine to stop and process previous lines
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        {
-            let process = state.engine_processes.get_mut(&key).unwrap();
-            let mut process = process.lock().await;
-            process.set_options(options.clone()).await?;
-            process.go(&go_mode).await?;
-        }
-        return Ok(None);
+    if let Some(process) = engine_process(&state, &key) {
+        return restart_search(&key, &process, &options, &go_mode).await;
     }
 
     let (mut process, mut reader) = EngineProcess::new(path, &engine_args).await?;
+    // Searching before it is shared, so no other request can send a `go` in between.
     process.set_options(options.clone()).await?;
     process.go(&go_mode).await?;
-
-    let process = Arc::new(Mutex::new(process));
-
-    state.engine_processes.insert(key.clone(), process.clone());
+    // Two first requests close together would each start an engine, and the one left out of the
+    // map would search on with nobody to stop it: the later one gives way.
+    let process: Result<Arc<Mutex<EngineProcess>>, EngineProcess> =
+        match state.engine_processes.entry(key.clone()) {
+            dashmap::mapref::entry::Entry::Occupied(_) => Err(process),
+            dashmap::mapref::entry::Entry::Vacant(entry) => {
+                let shared = Arc::new(Mutex::new(process));
+                entry.insert(shared.clone());
+                Ok(shared)
+            }
+        };
+    let process = match process {
+        Ok(process) => process,
+        Err(mut spare) => {
+            spare.kill().await?;
+            if let Some(running) = engine_process(&state, &key) {
+                restart_search(&key, &running, &options, &go_mode).await?;
+            }
+            return Ok(None);
+        }
+    };
 
     let lim = RateLimiter::direct(Quota::per_second(nonzero!(5u32)));
 
@@ -605,6 +650,7 @@ pub async fn get_best_moves(
     }
     info!("Engine process finished: tab: {}, engine: {}", tab, engine);
     state.engine_processes.remove(&key);
+    RESTARTS.remove(&key);
     Ok(None)
 }
 
@@ -1810,6 +1856,81 @@ mod tests {
     fn eval_opera_game2() {
         let position = pos("4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 1 14");
         assert_eq!(naive_eval(&position), 20);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires CHESS_LAB_REFERENCE_ENGINE pointing to Stockfish"]
+    async fn restarts_close_together_never_send_a_go_during_a_search() {
+        let Some(path) = env::var_os("CHESS_LAB_REFERENCE_ENGINE") else {
+            return;
+        };
+        let (mut process, mut reader) = EngineProcess::new(PathBuf::from(path), &[])
+            .await
+            .expect("engine starts");
+        let start = EngineOptions {
+            fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".into(),
+            moves: Vec::new(),
+            extra_options: Vec::new(),
+        };
+        process.set_options(start.clone()).await.unwrap();
+        process.go(&GoMode::Infinite).await.unwrap();
+        let process = Arc::new(Mutex::new(process));
+        let key = ("race-test".to_string(), "stockfish".to_string());
+        // Reads the engine as the analysis does, keeping the last move of the last line read.
+        let last_pv = Arc::new(std::sync::Mutex::new(String::new()));
+        let ready = Arc::new(AtomicBool::new(false));
+        let drain = {
+            let (last_pv, ready) = (last_pv.clone(), ready.clone());
+            tokio::spawn(async move {
+                while let Ok(Some(line)) = reader.next_line().await {
+                    if line.starts_with("readyok") {
+                        ready.store(true, Ordering::SeqCst);
+                    }
+                    if let Some((_, pv)) = line.split_once(" pv ") {
+                        *last_pv.lock().unwrap() = pv.split(' ').next().unwrap_or("").to_string();
+                    }
+                }
+            })
+        };
+        // Twenty requests at once, through 1.e4, 1.d4, 1.c4 … each one a new position.
+        let firsts = ["e2e4", "d2d4", "c2c4", "g1f3"];
+        let tasks: Vec<_> = (0..20)
+            .map(|index| {
+                let (key, process) = (key.clone(), process.clone());
+                let options = EngineOptions {
+                    moves: vec![firsts[index % 4].to_string()],
+                    ..start.clone()
+                };
+                tokio::spawn(async move {
+                    restart_search(&key, &process, &options, &GoMode::Infinite)
+                        .await
+                        .unwrap();
+                })
+            })
+            .collect();
+        for task in tasks {
+            task.await.unwrap();
+        }
+        // The engine still answers, and searches the position Onyx thinks it does.
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let current = process.lock().await.options.moves.clone();
+        process.lock().await.base.send("isready").await.unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !ready.load(Ordering::SeqCst) && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(ready.load(Ordering::SeqCst), "the engine stopped answering");
+        let position = parse_fen_and_apply_moves(&start.fen, &current).unwrap();
+        let reply = last_pv.lock().unwrap().clone();
+        let movement = UciMove::from_ascii(reply.as_bytes())
+            .expect("a move")
+            .to_move(&position);
+        assert!(
+            movement.is_ok(),
+            "{reply} is not a move of the position searched"
+        );
+        process.lock().await.kill().await.unwrap();
+        drain.abort();
     }
 }
 

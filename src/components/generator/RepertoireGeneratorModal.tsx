@@ -47,6 +47,7 @@ import { clampMaiaElo, isMaiaEngine } from "@/utils/humanBots";
 import { bookSource, mainLine, type PlayerBooks } from "@/utils/preparation/book";
 import { type ModelGameLabels, repertoirePgn, surprisesPgn } from "@/utils/repertoireGenerator/pgn";
 import { sideToMove } from "@/utils/repertoireGenerator/positions";
+import { SIZE_PRESETS, sizeOf } from "@/utils/repertoireGenerator/presets";
 import { createGeneratedRepertoire } from "@/utils/repertoireGenerator/save";
 import type { Surprise } from "@/utils/repertoireGenerator/surprises";
 import type {
@@ -86,6 +87,22 @@ function formatSeconds(ms: number) {
  * Repertoire generator (I-40) and surprise finder (after Sadler's Novelty Grinder), from the
  * position on the board. Both show what they would do before anything is saved.
  */
+
+/**
+ * Settings saved before the sizes (0.30) used the old default limit of 120 positions, which cut
+ * the default depth short; they move to the "balanced" size they were meant to be.
+ */
+function withBalancedLimit(
+  settings: RepertoireGeneratorSettings,
+  stored: Partial<RepertoireGeneratorSettings>,
+): RepertoireGeneratorSettings {
+  const legacy =
+    stored.minReach === undefined &&
+    settings.maxPositions === 120 &&
+    sizeOf({ ...settings, maxPositions: SIZE_PRESETS.balanced.maxPositions }) === "balanced";
+  return legacy ? { ...settings, maxPositions: SIZE_PRESETS.balanced.maxPositions } : settings;
+}
+
 export default function RepertoireGeneratorModal({
   opened,
   onClose,
@@ -121,7 +138,10 @@ export default function RepertoireGeneratorModal({
   const defaults = rival ? DEFAULT_RIVAL_GENERATOR_SETTINGS : DEFAULT_GENERATOR_SETTINGS;
   const stored = rival ? storedRival : storedGeneral;
   const setStored = rival ? setStoredRival : setStoredGeneral;
-  const settings: RepertoireGeneratorSettings = { ...defaults, ...stored };
+  const settings: RepertoireGeneratorSettings = withBalancedLimit(
+    { ...defaults, ...stored },
+    stored,
+  );
   const update = (change: Partial<RepertoireGeneratorSettings>) =>
     setStored((previous) => ({ ...defaults, ...previous, ...change }));
   const [mode, setMode] = useState(initialMode);
@@ -217,6 +237,7 @@ export default function RepertoireGeneratorModal({
           surpriseShare: settings.surpriseShare,
           engineMs: settings.engineMs,
           maxPositions: settings.maxPositions,
+          minReach: settings.minReach,
         },
         engineSetup,
       );
@@ -497,6 +518,7 @@ export default function RepertoireGeneratorModal({
                   engines={referenceEngines}
                   maiaAvailable={Boolean(maia)}
                   mode={mode}
+                  userToMove={color === sideToMove(rootFen)}
                 />
               </Stack>
             </ScrollArea.Autosize>
@@ -572,6 +594,10 @@ export default function RepertoireGeneratorModal({
                       items={[
                         { label: t("Generator.Lines", "Lines"), value: String(state.result.lines) },
                         {
+                          label: t("Generator.Coverage", "Coverage"),
+                          value: `${Math.round(state.result.coverage * 100)}%`,
+                        },
+                        {
                           label: t("Generator.PositionsLabel", "Positions"),
                           value: String(state.result.positions),
                         },
@@ -585,6 +611,20 @@ export default function RepertoireGeneratorModal({
                         },
                       ]}
                     />
+                    {state.result.root.children.length > 0 && (
+                      <Text size="xs" c="dimmed">
+                        {t(
+                          "Generator.CoverageHint",
+                          "Coverage: share of the games in which the opponent stays inside the repertoire to the end of a line, by the frequencies of the source.",
+                        )}
+                        {state.result.cutByLimit > 0 &&
+                          ` ${t(
+                            "Generator.CutByLimit",
+                            "{{count}} rarer positions were left for lack of positions: raise the limit or choose a larger size to follow them.",
+                            { count: state.result.cutByLimit },
+                          )}`}
+                      </Text>
+                    )}
                     <GeneratedTreeView result={state.result} />
                     {state.result.root.children.length > 0 && (
                       <Group align="flex-end" wrap="wrap">

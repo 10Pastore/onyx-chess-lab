@@ -98,7 +98,7 @@ export default function RepertoireMoveSearchModal({
     <Modal
       opened={opened}
       onClose={onClose}
-      size="lg"
+      size={940}
       title={t("MoveSearch.Title", "Search a move in “{{name}}”", { name: repertoire.name })}
     >
       <Stack>
@@ -141,7 +141,7 @@ export default function RepertoireMoveSearchModal({
           </Text>
         )}
         {sections.length > 0 && (
-          <ScrollArea.Autosize mah="55vh">
+          <ScrollArea.Autosize mah="65vh">
             <Stack gap="xs">
               {sections.map(({ variant, hits }) => {
                 const showAll = expanded.has(variant.id);
@@ -163,11 +163,15 @@ export default function RepertoireMoveSearchModal({
                     </Group>
                     <Stack gap={4}>
                       {shown.map((hit) => (
-                        <Group key={hit.path.join(".")} justify="space-between" wrap="nowrap">
-                          <Text size="sm" ff="monospace" style={{ overflowWrap: "anywhere" }}>
-                            {hit.line}
-                          </Text>
-                          <Group gap={6} wrap="nowrap">
+                        <Group
+                          key={hit.path.join(".")}
+                          justify="space-between"
+                          align="flex-start"
+                          wrap="nowrap"
+                          gap="sm"
+                        >
+                          <HitLine line={hit.line} continuation={hit.continuation} />
+                          <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
                             {variant.contentType === "theory" && (
                               <Badge size="xs" variant="dot" color={hit.trained ? "teal" : "gray"}>
                                 {hit.trained
@@ -215,5 +219,25 @@ export default function RepertoireMoveSearchModal({
         )}
       </Stack>
     </Modal>
+  );
+}
+
+/** The whole line: the moves before the hit, the hit in bold, and how the line goes on. */
+function HitLine({ line, continuation }: { line: string; continuation: string }) {
+  const cut = line.lastIndexOf(" ");
+  const before = cut >= 0 ? line.slice(0, cut + 1) : "";
+  const move = line.slice(cut + 1);
+  return (
+    <Text size="sm" ff="monospace" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+      {before}
+      <Text span inherit fw={800} c="blue.4">
+        {move}
+      </Text>
+      {continuation && (
+        <Text span inherit c="dimmed">
+          {` ${continuation}`}
+        </Text>
+      )}
+    </Text>
   );
 }

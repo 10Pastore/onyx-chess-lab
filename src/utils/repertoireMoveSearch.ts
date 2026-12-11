@@ -17,6 +17,8 @@ export type MoveSearchHit = {
     path: number[];
     /** The moves up to and including the hit, numbered ("1.e4 e5 2.Nf3 Nc6 3.Bb5"). */
     line: string;
+    /** How the line goes on after the hit, along its main moves ("3...a6 4.Ba4 Nf6"). */
+    continuation: string;
     color: "white" | "black";
     /** Whether the hit lies on a line this section trains. */
     trained: boolean;
@@ -62,8 +64,32 @@ function trainedPrefixes(variant: OpeningVariant, openings: OpeningsState): Set<
     return prefixes;
 }
 
-/** A move of a record, ready to match: its normalized SAN with the hit it would give. */
-type IndexedMove = MoveSearchHit & { san: string };
+/** Plies of the continuation shown at most: a model game can go on for dozens of moves. */
+export const CONTINUATION_PLIES = 40;
+
+/** A move of a record, ready to match: its normalized SAN with the hit it would give. The
+ * continuation is read only for the hits, from the node and the position after the move. */
+type IndexedMove = Omit<MoveSearchHit, "continuation"> & {
+    san: string;
+    node: ChildNode<PgnNodeData>;
+    after: Position;
+    ply: number;
+};
+
+/** The main moves after a node, numbered; "…" when cut. */
+function continuationOf(entry: IndexedMove): string {
+    const position = entry.after.clone();
+    const sans: string[] = [];
+    let node = entry.node;
+    while (node.children.length > 0 && sans.length < CONTINUATION_PLIES) {
+        node = node.children[0];
+        const parsed = parseSan(position, node.data.san);
+        if (!parsed) break;
+        sans.push(makeSanAndPlay(position, parsed));
+    }
+    const cut = sans.length === CONTINUATION_PLIES && node.children.length > 0;
+    return numbered(sans, entry.ply + 1) + (cut ? " …" : "");
+}
 
 /** Every move of one PGN record. Moves that cannot be read stop that branch. */
 function indexRecord(pgn: string, trained: Set<string>): IndexedMove[] {
@@ -97,6 +123,9 @@ function indexRecord(pgn: string, trained: Set<string>): IndexedMove[] {
                 line: numbered(childSans, startPly),
                 color: side,
                 trained: trained.has(childUcis.join(" ")),
+                node: child,
+                after: next,
+                ply: startPly + childSans.length - 1,
             });
             walk(child.children, next, childPath, childSans, childUcis);
         });
@@ -110,7 +139,13 @@ function matches(moves: IndexedMove[], move: string, color: MoveSearchColor): Mo
     if (!target) return [];
     return moves
         .filter((entry) => entry.san === target && (color === "both" || color === entry.color))
-        .map(({ san: _san, ...hit }) => hit);
+        .map((entry) => ({
+            path: entry.path,
+            line: entry.line,
+            continuation: continuationOf(entry),
+            color: entry.color,
+            trained: entry.trained,
+        }));
 }
 
 /** Hits of `move` in one PGN record. */

@@ -300,6 +300,81 @@ lanzadores `maia3-23m` y `maia3-79m`; solo faltan los pesos (descarga de Hugging
 se comparan con Maia-3 79M, así que parte de su ventaja puede deberse al tamaño. Antes de decidir
 entre Toby y Maia, conviene medir 23M y 79M con el banco: velocidad en CPU y acierto.
 
+### I-87. Gemelos de élite: escala FIDE de DSC y autoajuste por validación cruzada — Hecha, S
+
+Problema: con jugadores de 2700+, el autoajuste dejaba el rating base aunque el acierto subía con el
+rating (2700 al 50 %, 2800 al 51 %…), y los élite parecían más difíciles de predecir.
+
+Experimento (2026-12-09): DSC-79M, ritmo clásico, 250 posiciones (jugadas 11–40) de las partidas
+clásicas de Caruana (116, mediana 2789), Gukesh (231, 2758) y Sindarov (168, 2706). Resultados en
+`G:\Ajedrez ssd2\Onyx\Experimentos\Banco gemelo\Elite-*`. Log-verosimilitud media por jugada,
+diferencia frente a Lichess al rating real con el rival topado en 2600 (lo que hacían los gemelos):
+
+| Configuración                 | Caruana        | Gukesh         | Sindarov       |
+| ----------------------------- | -------------- | -------------- | -------------- |
+| Lichess +100                  | +0,004 ± 0,004 | −0,000 ± 0,004 | +0,001 ± 0,004 |
+| Lichess +400                  | −0,047 ± 0,017 | −0,053 ± 0,019 | −0,060 ± 0,014 |
+| Lichess +200, rival sin topar | +0,013 ± 0,006 | +0,003 ± 0,007 | −0,000 ± 0,006 |
+| FIDE al rating real           | +0,065 ± 0,017 | +0,034 ± 0,019 | +0,057 ± 0,018 |
+| FIDE +100                     | +0,073 ± 0,017 | +0,035 ± 0,020 | +0,057 ± 0,019 |
+| FIDE +200                     | +0,075 ± 0,018 | +0,032 ± 0,021 | +0,051 ± 0,020 |
+
+Conclusiones:
+
+- La subida que se veía era la de la **primera opción** (55,6 % → 57,6 % en Gukesh de +0 a +400),
+  que es ruidosa; la probabilidad de la jugada real **baja** con el rating en la escala de Lichess:
+  el modelo acierta un poco más la primera jugada, pero falla muy seguro. El ajuste, que se guía por
+  la log-verosimilitud, tenía razón en quedarse; la interfaz enseñaba la otra métrica.
+- La **escala FIDE** de DSC predice mejor a los tres (+0,03 a +0,07 nats por jugada), con el
+  óptimo entre el rating real y +200, dentro del barrido.
+- Topar el rating del rival en 2600 (límite de Maia) empeora un poco con DSC.
+
+Cambios (sin publicar):
+
+- El gemelo guarda la escala con que se ajustó (`ratingSystem`): FIDE para jugadores sobre el
+  tablero (plataforma «otra»), Lichess para los de chess.com y Lichess y para los gemelos DSC
+  anteriores, que siguen jugando igual.
+- El autoajuste usa validación cruzada en 5 grupos por partida (cada partida juzga un ajuste hecho
+  sin ella) en vez de comprobar solo las partidas más recientes, y sigue hasta dos ratings más allá
+  del borde del barrido si el mejor está ahí.
+- Con DSC, el rating del rival ya no se topa en 2600.
+- El editor del gemelo muestra una tabla por rating con las dos métricas (primera opción y
+  probabilidad de la jugada real) y explica cuál decide.
+
+Segunda medición (mismo día), con dos GM de unos 2600 actuales y cada partida a su rating de
+entonces (de 2014 a 2026): Henríquez (442 partidas clásicas, mediana 2532) y Martínez (374, 2539).
+Resultados en `Banco gemelo\FIDE-*`.
+
+| Configuración                 | Henríquez      | Martínez       |
+| ----------------------------- | -------------- | -------------- |
+| Lichess +100                  | +0,006 ± 0,004 | −0,003 ± 0,004 |
+| Lichess +400                  | −0,077 ± 0,021 | −0,090 ± 0,017 |
+| Lichess +200, rival sin topar | −0,005 ± 0,009 | −0,019 ± 0,008 |
+| FIDE al rating real           | +0,086 ± 0,023 | +0,055 ± 0,023 |
+| FIDE +100                     | +0,084 ± 0,024 | +0,051 ± 0,025 |
+| FIDE +200                     | +0,082 ± 0,024 | +0,044 ± 0,026 |
+
+Confirma la escala FIDE para jugadores sobre el tablero (+0,05 a +0,09), con el óptimo en el rating
+real; a 2500–2600 el rival sin topar ya no aporta.
+
+Pendiente: jugadores sobre el tablero por debajo de 2300 (Avila y Cabezas en el banco) y el ritmo
+rápido.
+
+### I-88. Los bots de nivel bajo salen antes de la teoría — Hecha, S
+
+Un jugador de 800 casi nunca sigue la teoría más allá de las primeras jugadas. Antes, los bots del
+catálogo seguían su repertorio un número fijo de jugadas (8 plies por debajo de 1200) y siempre
+salían en el mismo punto.
+
+Ahora cada repertorio lleva una probabilidad de abandonarlo en cada jugada propia después de la
+primera (`exitPercent`, `bookExitPercent` en `humanBots.ts`): 35 % por debajo de 1000, 25 % hasta
+1200, 18 % hasta 1400, 12 % hasta 1600, 7 % hasta 1900, 3 % hasta 2200 y 0 desde ahí. Un bot de 800
+juega de media unas dos jugadas de su repertorio, y cada partida sale en un punto distinto. Los
+límites de `catalogMaxPly` siguen como tope. Se aplica a los bots del catálogo, a los generados y a
+los hechos a mano con repertorio ponderado; no a la línea fija de Sofía ni a los gemelos, cuyo libro
+es el del propio jugador. Un bot con salida al azar no usa el libro Polyglot compartido, que lo
+devolvería a la teoría. La versión de perfil de los bots pasa a 4, para separar las mediciones.
+
 ### I-69. Ajuste del gemelo con más rasgos — En duda, M
 
 Hoy el autoajuste prueba 9 × 9 pesos × 5 temperaturas para cada uno de los 5 ratings: unas 2.000

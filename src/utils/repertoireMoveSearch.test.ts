@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeSearchMove, searchRecord } from "./repertoireMoveSearch";
+import { CONTINUATION_PLIES, normalizeSearchMove, searchRecord } from "./repertoireMoveSearch";
 
 const RUY = '[Event "Ruy"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 (3. Bc4 Bc5 4. Bb5) a6 4. Ba4 *';
 
@@ -43,6 +43,24 @@ describe("repertoire move search", () => {
         const fen =
             '[FEN "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"]\n\n2. Nf3 *';
         expect(searchRecord(fen, "Nf3", "white")[0].line).toBe("2.Nf3");
+    });
+
+    it("gives how the line goes on after the hit, along its main moves", () => {
+        const hits = searchRecord(RUY, "Bb5", "both");
+        expect(hits[0].continuation).toBe("3...a6 4.Ba4");
+        expect(hits[1].continuation).toBe("");
+        expect(searchRecord(RUY, "Nf3", "white")[0].continuation).toBe("2...Nc6 3.Bb5 a6 4.Ba4");
+    });
+
+    it("cuts a long continuation", () => {
+        const moves = Array.from({ length: 30 }, (_, index) =>
+            index % 2 === 0 ? `${index + 1}. Nf3 Nf6 ${index + 2}. Ng1 Ng8` : "",
+        )
+            .filter(Boolean)
+            .join(" ");
+        const [first] = searchRecord(`${moves} *`, "Nf3", "white");
+        expect(first.continuation.endsWith(" …")).toBe(true);
+        expect(first.continuation.split(" ").length).toBe(CONTINUATION_PLIES + 1);
     });
 });
 

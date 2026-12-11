@@ -1234,3 +1234,130 @@ fn the_rank_counts_the_moves_more_likely_than_the_one_played() {
     assert_eq!(rank, 1);
     assert!((log - 0.3_f64.ln()).abs() < 1e-6);
 }
+
+/// One side of a reference game for the rating-from-moves experiment (I-86): the moves from the
+/// start in UCI, the side, and both ratings.
+#[derive(Serialize)]
+struct RatingSampleGame {
+    id: i32,
+    event: String,
+    white: bool,
+    elo: i32,
+    opponent_elo: i32,
+    moves: Vec<String>,
+}
+
+/// Exports a sample of rated games from an Onyx database, a few per rating band, for the I-86
+/// experiment. `ONYX_SAMPLE_DB` (the .db3), `ONYX_SAMPLE_OUT` (a .json), `ONYX_SAMPLE_PER_BAND`
+/// (games per 200 points, 8 by default), `ONYX_SAMPLE_SEED`.
+#[test]
+#[ignore = "needs a rated database"]
+fn export_rating_sample() {
+    use rand::{rngs::StdRng, Rng, SeedableRng};
+
+    use crate::db::schema::events;
+
+    let path = env("ONYX_SAMPLE_DB");
+    let out = PathBuf::from(env("ONYX_SAMPLE_OUT"));
+    let per_band: usize = env_or("ONYX_SAMPLE_PER_BAND", 8);
+    let mut rng = StdRng::seed_from_u64(env_or("ONYX_SAMPLE_SEED", 86));
+    let mut db = diesel::SqliteConnection::establish(&path).expect("the database opens");
+    let max_id: i32 = games::table
+        .select(diesel::dsl::max(games::id))
+        .first::<Option<i32>>(&mut db)
+        .unwrap()
+        .unwrap_or(0);
+    // Bands of 200 points from 1200 to 2800; the side measured is the one in the band.
+    let bands: Vec<i32> = (1200..2800).step_by(200).collect();
+    let mut picked: BTreeMap<i32, Vec<RatingSampleGame>> = BTreeMap::new();
+    let fast = [
+        "rapid",
+        "blitz",
+        "bullet",
+        "armageddon",
+        "960",
+        "tiebreak",
+        "online",
+    ];
+    let mut tries = 0;
+    while bands
+        .iter()
+        .any(|band| picked.get(band).map_or(0, Vec::len) < per_band)
+        && tries < 400
+    {
+        tries += 1;
+        let ids: Vec<i32> = (0..500).map(|_| rng.gen_range(1..=max_id)).collect();
+        let rows: Vec<(
+            i32,
+            Option<i32>,
+            Option<i32>,
+            Option<i32>,
+            Vec<u8>,
+            Option<String>,
+        )> = games::table
+            .inner_join(events::table.on(events::id.eq(games::event_id)))
+            .filter(games::id.eq_any(&ids))
+            .filter(games::fen.is_null())
+            .filter(games::white_elo.is_not_null())
+            .filter(games::black_elo.is_not_null())
+            .select((
+                games::id,
+                games::white_elo,
+                games::black_elo,
+                games::ply_count,
+                games::moves,
+                events::name,
+            ))
+            .load(&mut db)
+            .unwrap();
+        for (id, white_elo, black_elo, plies, bytes, event) in rows {
+            let event = event.unwrap_or_default();
+            let lower = event.to_lowercase();
+            if fast.iter().any(|word| lower.contains(word)) || plies.unwrap_or(0) < 50 {
+                continue;
+            }
+            let (white_elo, black_elo) = (white_elo.unwrap(), black_elo.unwrap());
+            // One side per game, chosen at random, so a band does not take both players.
+            let white = rng.gen_bool(0.5);
+            let (elo, opponent_elo) = if white {
+                (white_elo, black_elo)
+            } else {
+                (black_elo, white_elo)
+            };
+            let Some(&band) = bands
+                .iter()
+                .find(|band| (**band..**band + 200).contains(&elo))
+            else {
+                continue;
+            };
+            let entry = picked.entry(band).or_default();
+            if entry.len() >= per_band {
+                continue;
+            }
+            let mut chess = Chess::default();
+            let mut moves = Vec::new();
+            for byte in iter_mainline_move_bytes(&bytes) {
+                let Some(movement) = decode_move(byte, &chess) else {
+                    break;
+                };
+                moves.push(
+                    movement
+                        .to_uci(shakmaty::CastlingMode::Standard)
+                        .to_string(),
+                );
+                chess.play_unchecked(&movement);
+            }
+            entry.push(RatingSampleGame {
+                id,
+                event,
+                white,
+                elo,
+                opponent_elo,
+                moves,
+            });
+        }
+    }
+    let sample: Vec<RatingSampleGame> = picked.into_values().flatten().collect();
+    println!("{} games after {tries} draws", sample.len());
+    fs::write(&out, serde_json::to_string(&sample).unwrap()).unwrap();
+}

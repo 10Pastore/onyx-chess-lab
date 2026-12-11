@@ -285,6 +285,32 @@ export async function createOrReuseBoardTab({
     });
 }
 
+function normalizePath(path: string) {
+    return path
+        .replace(/[\\/]+/g, "/")
+        .replace(/\/$/, "")
+        .toLowerCase();
+}
+
+/**
+ * A PGN opened from outside Onyx's own folder: with "Open with", the open dialog, a dropped
+ * file or a recent file. It is the user's own file, so it is written only when they ask.
+ */
+export function isExternalFile(tab: Tab | null | undefined, documentDir: string): boolean {
+    if (tab?.gameOrigin.kind !== "file") return false;
+    const dir = normalizePath(documentDir);
+    return !normalizePath(tab.gameOrigin.file.path).startsWith(`${dir}/`);
+}
+
+/** Whether the auto-save setting writes this tab's changes on its own. */
+export function autoSaveApplies(
+    tab: Tab | null | undefined,
+    autoSave: boolean,
+    documentDir: string,
+): boolean {
+    return autoSave && isPersistentGameOrigin(tab) && !isExternalFile(tab, documentDir);
+}
+
 export async function isInTempDir(filePath: string): Promise<boolean> {
     const tmp = await tempDir();
     const normalize = (p: string) => p.replace(/[\\/]+/g, "/").toLowerCase();

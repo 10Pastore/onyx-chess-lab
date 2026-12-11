@@ -25,7 +25,7 @@ export default function ConfirmDialogHost() {
           <Text style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
             {pending.message}
           </Text>
-          <Group justify="right">
+          <Group justify="right" wrap="wrap">
             <Button
               variant="default"
               data-autofocus={pending.danger || undefined}
@@ -33,6 +33,11 @@ export default function ConfirmDialogHost() {
             >
               {t("Common.Cancel")}
             </Button>
+            {pending.alternativeLabel && (
+              <Button variant="default" onClick={() => answerConfirm(pending.id, "alternative")}>
+                {pending.alternativeLabel}
+              </Button>
+            )}
             <Button
               color={pending.danger ? "red" : undefined}
               data-autofocus={!pending.danger || undefined}

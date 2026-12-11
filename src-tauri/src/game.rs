@@ -108,6 +108,11 @@ pub struct OpeningRepertoireConfig {
     pub max_ply: u32,
     #[serde(default)]
     pub lines: Vec<WeightedOpeningLine>,
+    /// Chance (0–100) that the bot leaves its repertoire at each of its moves after the first:
+    /// weaker players drop out of theory early and at different points. A bot with it never
+    /// falls back on the shared Polyglot book, which would put it back into theory.
+    #[serde(default)]
+    pub exit_percent: u8,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, Type, PartialEq, Eq)]
@@ -1896,6 +1901,14 @@ fn select_repertoire_move(
         return None;
     }
 
+    // The first move of each side always comes from the repertoire.
+    if played_moves.len() >= 2
+        && repertoire.exit_percent > 0
+        && rng.gen_range(0..100) < u32::from(repertoire.exit_percent.min(100))
+    {
+        return None;
+    }
+
     let legal_moves = repertoire
         .lines
         .iter()
@@ -1934,6 +1947,18 @@ fn select_repertoire_move(
         .collect::<Vec<_>>();
     let selected = choose_weighted_index(&weights, rng);
     Some(legal_moves[selected].0.clone())
+}
+
+/// Whether the player to move has a repertoire it leaves at random: then the shared Polyglot book
+/// is not used for it either.
+fn leaves_repertoire_freely(controller: &GameController) -> bool {
+    matches!(
+        controller.current_turn_player(),
+        PlayerConfig::Engine {
+            opening_repertoire: Some(repertoire),
+            ..
+        } if repertoire.exit_percent > 0
+    )
 }
 
 fn try_profile_repertoire_move(controller: &GameController) -> Option<(String, String)> {
@@ -2168,7 +2193,12 @@ async fn request_engine_move(
         let ctrl = controller.read().await;
         let book_move = try_profile_repertoire_move(&ctrl)
             .map(|(uci, repertoire_id)| EngineBookMove::Profile { uci, repertoire_id })
-            .or_else(|| try_polyglot_book_move(&ctrl).map(|uci| EngineBookMove::Polyglot { uci }));
+            .or_else(|| {
+                if leaves_repertoire_freely(&ctrl) {
+                    return None;
+                }
+                try_polyglot_book_move(&ctrl).map(|uci| EngineBookMove::Polyglot { uci })
+            });
         let human_think_time_ms = book_move
             .as_ref()
             .and_then(|book_move| sample_human_think_time(&ctrl, book_move.source(), None, false));
@@ -2974,6 +3004,7 @@ mod tests {
                 opening_line(&["e2e4", "e2e5"], 100),
                 opening_line(&["e2e4", "e7e5"], 1),
             ],
+            exit_percent: 0,
         };
         let mut rng = StdRng::seed_from_u64(7);
 
@@ -3005,6 +3036,7 @@ mod tests {
                 ],
                 1,
             )],
+            exit_percent: 0,
         };
         // The board sends the castle as the king taking its rook.
         let played: Vec<String> = moves
@@ -3026,6 +3058,7 @@ mod tests {
             mode: OpeningRepertoireMode::Weighted,
             max_ply: 0,
             lines: vec![opening_line(&["e2e4"], 1)],
+            exit_percent: 0,
         };
         let mut rng = StdRng::seed_from_u64(7);
 
@@ -3043,6 +3076,7 @@ mod tests {
             mode: OpeningRepertoireMode::Weighted,
             max_ply: 8,
             lines: vec![opening_line(&["e2e4"], 0), opening_line(&["d2d4"], 5)],
+            exit_percent: 0,
         };
         let mut rng = StdRng::seed_from_u64(7);
 
@@ -3072,6 +3106,7 @@ mod tests {
                     side: OpeningLineSide::Black,
                 },
             ],
+            exit_percent: 0,
         };
         let mut rng = StdRng::seed_from_u64(7);
 
@@ -3095,10 +3130,55 @@ mod tests {
             mode: OpeningRepertoireMode::None,
             max_ply: 0,
             lines: Vec::new(),
+            exit_percent: 0,
         };
         assert_eq!(
             select_repertoire_move(&no_repertoire, &[], &initial_position(), &mut rng),
             None
         );
+    }
+
+    #[test]
+    fn a_bot_leaves_its_repertoire_at_random_after_its_first_move() {
+        let line = ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5"];
+        let repertoire = |exit_percent| OpeningRepertoireConfig {
+            id: "loose".to_string(),
+            version: 1,
+            mode: OpeningRepertoireMode::Weighted,
+            max_ply: 12,
+            lines: vec![opening_line(&line, 1)],
+            exit_percent,
+        };
+        let mut rng = StdRng::seed_from_u64(11);
+        // The first move always comes from the repertoire.
+        let loose = repertoire(100);
+        assert_eq!(
+            select_repertoire_move(&loose, &[], &initial_position(), &mut rng),
+            Some("e2e4".to_string())
+        );
+        let mut position = initial_position();
+        let mut played = Vec::new();
+        for uci in &line[..4] {
+            let movement = UciMove::from_ascii(uci.as_bytes())
+                .expect("valid UCI")
+                .to_move(&position)
+                .expect("legal move");
+            position.play_unchecked(&movement);
+            played.push(uci.to_string());
+        }
+        assert_eq!(
+            select_repertoire_move(&loose, &played, &position, &mut rng),
+            None
+        );
+        assert_eq!(
+            select_repertoire_move(&repertoire(0), &played, &position, &mut rng),
+            Some("f1c4".to_string())
+        );
+        // At 30 % it stays in about 70 % of the moves.
+        let half = repertoire(30);
+        let stays = (0..1000)
+            .filter(|_| select_repertoire_move(&half, &played, &position, &mut rng).is_some())
+            .count();
+        assert!((620..=780).contains(&stays), "{stays}");
     }
 }

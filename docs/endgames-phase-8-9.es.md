@@ -47,7 +47,10 @@ El tablero nunca espera a la comprobación:
   posición; con más piezas, cada respuesta de Stockfish trae la evaluación de su propia búsqueda
   (`GameMove.engineEval`, leída de las líneas `info` que ya producía). No se lanza ningún motor
   más. Sin conexión, la tablebase se sustituye por Stockfish;
-- con **Práctico · Maia** (opción) la evaluación de Maia no sirve: Onyx consulta la tablebase o una
+- con **Práctico · bot humano o gemelo** (opción; antes «Práctico · Maia») el rival es un bot del
+  catálogo o un gemelo guardado, que juega con DSC si está instalado y si no con Maia 3, como en una
+  partida (desde el 2026-12-09; DSC va reuniendo el historial con las jugadas de la partida). Su
+  evaluación no sirve: Onyx consulta la tablebase o una
   búsqueda corta de Stockfish (0,7 s, un hilo, 32 MB), **una a la vez y siempre de la posición más
   nueva**: si el estudiante juega rápido, la comprobación anterior se descarta, como proponía el
   autor. Puede llegar una jugada más tarde, y el reintento vuelve igualmente a la última posición

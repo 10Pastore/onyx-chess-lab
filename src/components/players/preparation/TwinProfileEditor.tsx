@@ -38,6 +38,7 @@ import {
   humanModelName,
   isDscModel,
   modelEloRange,
+  ratingSystemFor,
   startingRating,
 } from "@/utils/preparation/humanModels";
 import {
@@ -74,6 +75,9 @@ function playOf(resolved: ResolvedPlay): TwinPlay {
     simplification: resolved.simplification,
     temperature: resolved.temperature,
     model: resolved.model,
+    ...(isDscModel(resolved.model) && resolved.ratingSystem
+      ? { ratingSystem: resolved.ratingSystem }
+      : {}),
   };
 }
 
@@ -188,7 +192,9 @@ export default function TwinProfileEditor({
       model: value,
       elo: startingRating(value, profile.platform, playerRating),
       temperature: 1,
-      ...(isDscModel(value) ? { aggression: 0, simplification: 0 } : {}),
+      ...(isDscModel(value)
+        ? { aggression: 0, simplification: 0, ratingSystem: ratingSystemFor(profile.platform) }
+        : { ratingSystem: undefined }),
     });
   }
 
@@ -203,6 +209,7 @@ export default function TwinProfileEditor({
             simplification: 0,
             temperature: 1,
             model,
+            ...(isDscModel(model) ? { ratingSystem: ratingSystemFor(profile.platform) } : {}),
             automatic: false,
             fallback: false,
           };
@@ -223,7 +230,7 @@ export default function TwinProfileEditor({
       });
       if (evaluation) {
         const next = withEvaluation(profile, evaluation);
-        // A fitted way of playing is used only if it predicts the recent games better; a retune
+        // A fitted way of playing is used only if it predicts the games better; a retune
         // with the model of the player's level is adopted anyway, since that model predicts them
         // better at any of its ratings (twin bench, I-67).
         const adopt = kind !== "fixed" && (evaluation.improves || model !== play.model);
@@ -707,15 +714,21 @@ function EvaluationView({ evaluation, name }: { evaluation: TwinEvaluation; name
             </Text>
           )}
           <Text size="xs" c="dimmed">
-            {fitted
+            {fitted && evaluation.folds
               ? t(
-                  "Preparation.Twin.FitSample",
-                  "Checked on {{positions}} positions of the most recent games, left out of the fit.",
+                  "Preparation.Twin.FitSampleFolds",
+                  "Checked on {{positions}} positions: each game judges a fit made without it.",
                   { positions: evaluation.positions },
                 )
-              : t("Preparation.Twin.FixedSample", "Checked on {{positions}} positions.", {
-                  positions: evaluation.positions,
-                })}
+              : fitted
+                ? t(
+                    "Preparation.Twin.FitSample",
+                    "Checked on {{positions}} positions of the most recent games, left out of the fit.",
+                    { positions: evaluation.positions },
+                  )
+                : t("Preparation.Twin.FixedSample", "Checked on {{positions}} positions.", {
+                    positions: evaluation.positions,
+                  })}
           </Text>
         </Stack>
       </SimpleGrid>
@@ -759,16 +772,7 @@ function EvaluationView({ evaluation, name }: { evaluation: TwinEvaluation; name
         </Group>
       )}
       {evaluation.eloFits.length > 1 && (
-        <Text size="xs" c="dimmed">
-          {v2
-            ? t("Preparation.Twin.EloFitsModel", "{{model}}, first choice by rating: {{list}}.", {
-                model,
-                list: eloFitList(evaluation),
-              })
-            : t("Preparation.Twin.EloFits", "Maia alone, first choice by rating: {{list}}.", {
-                list: eloFitList(evaluation),
-              })}
-        </Text>
+        <EloFitTable evaluation={evaluation} model={v2 ? model : "Maia"} />
       )}
       {evaluation.strips && evaluation.strips.length > 0 && (
         <GameStrips strips={evaluation.strips} />
@@ -777,11 +781,68 @@ function EvaluationView({ evaluation, name }: { evaluation: TwinEvaluation; name
   );
 }
 
-function eloFitList(evaluation: TwinEvaluation) {
-  return [...evaluation.eloFits]
+/**
+ * The model alone at each rating tried, with both measures: how often its first choice is the move
+ * played, and the average probability it gives that move (geometric mean), which is what the fit
+ * goes by. The best rating by each is marked.
+ */
+function EloFitTable({ evaluation, model }: { evaluation: TwinEvaluation; model: string }) {
+  const { t } = useTranslation();
+  const rows = eloFitRows(evaluation);
+  return (
+    <Stack gap={4}>
+      <Text size="xs" c="dimmed">
+        {t("Preparation.Twin.EloTable.Title", "{{model}} alone at each rating tried", { model })}
+      </Text>
+      <Table withTableBorder={false} verticalSpacing={2} fz="xs" maw={420}>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>{t("Preparation.Twin.EloTable.Rating", "Rating")}</Table.Th>
+            <Table.Th ta="right">{t("Preparation.Twin.EloTable.First", "First choice")}</Table.Th>
+            <Table.Th ta="right">
+              {t("Preparation.Twin.EloTable.Probability", "Probability of the real move")}
+            </Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.map((row) => (
+            <Table.Tr key={row.elo}>
+              <Table.Td fw={row.elo === evaluation.play.elo ? 700 : undefined}>{row.elo}</Table.Td>
+              <Table.Td ta="right" fw={row.bestTop ? 700 : undefined}>
+                {`${(row.top * 100).toFixed(1)}%`}
+              </Table.Td>
+              <Table.Td ta="right" fw={row.bestProbability ? 700 : undefined}>
+                {`${(row.probability * 100).toFixed(1)}%`}
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+      <Text size="xs" c="dimmed">
+        {t(
+          "Preparation.Twin.EloTable.Hint",
+          "The fit goes by the probability of the real move, not by the first choice: a higher rating often guesses the first move a little more, but is surer of itself when it misses, and that predicts the player worse.",
+        )}
+      </Text>
+    </Stack>
+  );
+}
+
+function eloFitRows(evaluation: TwinEvaluation) {
+  const rows = [...evaluation.eloFits]
     .sort((a, b) => a.elo - b.elo)
-    .map((entry) => `${entry.elo} ${(entry.fit.top * 100).toFixed(0)}%`)
-    .join(" · ");
+    .map((entry) => ({
+      elo: entry.elo,
+      top: entry.fit.top,
+      probability: Math.exp(entry.fit.logLikelihood),
+    }));
+  const bestTop = Math.max(...rows.map((row) => row.top));
+  const bestProbability = Math.max(...rows.map((row) => row.probability));
+  return rows.map((row) => ({
+    ...row,
+    bestTop: row.top === bestTop,
+    bestProbability: row.probability === bestProbability,
+  }));
 }
 
 const STRIP_COLORS: Record<string, string> = {

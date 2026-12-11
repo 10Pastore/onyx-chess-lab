@@ -79,6 +79,43 @@ comparar.
 - **Presentación:** siempre con intervalo y número de partidas; nada de cifras exactas sin
   respaldo.
 
+## Primer experimento (2026-12-10)
+
+Muestra: 64 partidas presenciales de «Gigabase OTB 2026», sin rápidas ni blitz y con 50 plies o
+más, 8 por banda de 200 puntos FIDE entre 1200 y 2800, un lado por partida. Se exportan con el test
+ignorado `export_rating_sample` (`player_style/bench.rs`). De cada partida se toman 15 jugadas del
+jugador, desde el ply 16, y DSC-79M (escala FIDE, clásica, rating real del rival) da la probabilidad
+de la jugada hecha a 1000, 1300, 1600, 1900, 2200, 2500 y 2800. El máximo de L(R), afinado con una
+parábola, es la estimación. Unas 6700 consultas, unos 18 min. Resultados en
+`G:\Ajedrez ssd2\Onyx\Experimentos\I-86 rendimiento\OTB`.
+
+| Método                                            | Error absoluto medio |
+| ------------------------------------------------- | -------------------- |
+| DSC, una partida (15 jugadas)                     | 335 (sesgo +116)     |
+| DSC calibrado con una recta (validación cruzada)  | 270                  |
+| El rating del rival como estimación              | 260                  |
+| Mitad DSC calibrado, mitad rating del rival       | 222                  |
+| DSC calibrado, 4 u 8 partidas juntas de la banda  | 198                  |
+
+Estimación conjunta de las 8 partidas de cada banda, frente a la mediana real: 1352 → 1766,
+1504 → 1759, 1748 → 1846, 1916 → 2025, 2076 → 2278, 2266 → 2379, 2476 → 2509, 2644 → 2800 (borde
+de la rejilla).
+
+Conclusiones:
+
+- **Por partida no sirve:** con 15 jugadas, DSC se equivoca más que tomar el rating del rival. El
+  «rendimiento estimado» del análisis de una partida no se debe mostrar así.
+- **Por debajo de ~1800 FIDE la escala se aplana:** DSC da entre 1750 y 1850 a jugadores de 1350 a
+  1750, aunque se junten 120 jugadas. Es un error sistemático, no ruido: DSC está entrenada sobre
+  todo con partidas de maestros. Por encima de 1800 sigue al rating real con unos +100.
+- Combinado con el rating de los rivales sí aporta algo (de 260 a 222).
+
+Para seguir, en este orden: jugadores de 1800 en adelante; todas las jugadas de cada partida en vez
+de 15; varias partidas del mismo jugador (no de la banda); la rejilla hasta 3100; y comparar con una
+medida de fuerza con Stockfish (pérdida de probabilidad de ganar). Ver también el «Intrinsic Rating»
+de Regan y Haworth y el modelo CNN-LSTM de Omori y Tadepalli (arXiv 2409.11506), que estima el
+rating desde las jugadas y los tiempos. No se encontró qué es exactamente el «XPAR».
+
 ## Siguiente paso sugerido
 
 Un experimento en Rust, como los anteriores (un test ignorado o un banco): la curva L(R) con DSC

@@ -39,7 +39,7 @@ import { trainingAreasAtom } from "@/state/trainingAreas";
 import { buildModelGameSourcePgn } from "@/utils/modelGame";
 import { getPGN } from "@/utils/chess";
 import { recoverRepertoireSourceTree } from "@/utils/repertoireAddition";
-import { createTab, getTabFile, getTabGameNumber, saveToFile } from "@/utils/tabs";
+import { autoSaveApplies, createTab, getTabFile, getTabGameNumber, saveToFile } from "@/utils/tabs";
 import type { TreeState } from "@/utils/treeReducer";
 import RepertoireAdditionModal from "../training/RepertoireAdditionModal";
 import AddToStudyModal from "../studies/AddToStudyModal";
@@ -427,7 +427,11 @@ function BoardControls({
         <Tooltip position="right" label={t("Board.Action.SavePGN", { key: keyMap.SAVE_FILE.keys })}>
           <ActionIcon
             onClick={() => saveFile()}
-            variant={dirty && !autoSave ? "default" : "transparent"}
+            variant={
+              dirty && !autoSaveApplies(currentTab, autoSave, documentDir)
+                ? "default"
+                : "transparent"
+            }
           >
             <IconDeviceFloppy size="1.2rem" />
           </ActionIcon>

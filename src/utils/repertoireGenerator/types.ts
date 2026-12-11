@@ -68,6 +68,11 @@ export type GeneratorConfig = {
     engineMs: number;
     /** Positions the generator may expand (bounds time and Lichess requests). */
     maxPositions: number;
+    /**
+     * A line is not followed further once fewer than this share of the games reach it, in percent
+     * (0 or missing: no limit).
+     */
+    minReach?: number;
 };
 
 export type MoveStats = {
@@ -137,6 +142,8 @@ export type GeneratedNode = {
     difficulty?: Difficulty;
     modelGame?: ModelGame;
     transposition?: boolean;
+    /** Share of the games, 0–1, that reach this position from the root (opponent shares multiplied). */
+    reach?: number;
     children: GeneratedNode[];
 };
 
@@ -152,6 +159,12 @@ export type GeneratedRepertoire = {
     generatedAt: string;
     positions: number;
     lines: number;
+    /** Share of the games, 0–1, the repertoire answers to the end of its lines. */
+    coverage: number;
+    /** Positions the position limit left unexpanded (their lines end early). */
+    cutByLimit: number;
+    /** Half-moves of the longest line. */
+    deepestPly: number;
     engineName: string;
     maiaName?: string;
     sourceSummary: string;

@@ -55,7 +55,7 @@ import {
   previewOpeningTrainingSync,
   type OpeningTrainingSyncPreview,
 } from "@/utils/openingTraining";
-import { createTab, getTabFile, saveToFile } from "@/utils/tabs";
+import { autoSaveApplies, createTab, getTabFile, saveToFile } from "@/utils/tabs";
 import { unwrap } from "@/utils/unwrap";
 import GameNotation, { NotationZoneHeader } from "../common/GameNotation";
 import MoveControls from "../common/MoveControls";
@@ -94,7 +94,6 @@ function BoardAnalysis() {
   // never folds it.
   const [columnLayout] = useRightColumnLayout(isRepertoire ? "repertoire" : "analysis");
   const toolsFolded = !bookLayout && columnLayout.collapsed === "tools";
-  const hasPersistentOrigin = currentTab?.gameOrigin.kind !== "none";
   const autoSave = useAtomValue(autoSaveAtom);
   const { documentDir } = useLoaderData({ from: "/" });
   const boardRef = useRef(null);
@@ -267,11 +266,14 @@ function BoardAnalysis() {
       position: position.map(() => 0),
     });
   }, [headers, position, root, setActiveTab, setTabs, t]);
+  // A PGN opened from outside Onyx's folder is never written on its own: closing the tab or the
+  // window asks first.
+  const autoSaves = autoSaveApplies(currentTab, autoSave, documentDir);
   useEffect(() => {
-    if (hasPersistentOrigin && autoSave && dirty && !isRepertoire) {
+    if (autoSaves && dirty && !isRepertoire) {
       saveFile();
     }
-  }, [hasPersistentOrigin, saveFile, autoSave, dirty, isRepertoire]);
+  }, [saveFile, autoSaves, dirty, isRepertoire]);
 
   const addGame = useCallback(() => {
     if (!tabFile) return;

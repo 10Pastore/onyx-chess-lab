@@ -13,7 +13,7 @@ import { RANDOM_SEED_PLACEHOLDER } from "./engines";
 
 export const HUMAN_BOT_CONFIG_VERSION = 6;
 export const HUMAN_BOT_CATALOG_VERSION = "9.1.0";
-export const HUMAN_BOT_PROFILE_VERSION = 3;
+export const HUMAN_BOT_PROFILE_VERSION = 4;
 export const HUMAN_BOT_REPERTOIRE_SCHEMA_VERSION = 2;
 export const HUMAN_BOT_MODEL_ID = "maia3";
 
@@ -67,6 +67,8 @@ export type HumanBotRepertoire = {
     mode: HumanBotRepertoireMode;
     maxPly: number;
     lines: readonly HumanBotOpeningLine[];
+    /** Chance (0–100) of leaving the repertoire at each move after the first (`bookExitPercent`). */
+    exitPercent?: number;
 };
 
 export type HumanBotProfile = {
@@ -99,6 +101,8 @@ export type HumanBotOpeningRepertoireConfig = {
     version: number;
     mode: HumanBotRepertoireMode;
     maxPly: number;
+    /** Twins have none: their book is the player's own. */
+    exitPercent?: number;
     lines: { moves: string[]; weight: number; side: HumanBotOpeningLineSide }[];
 };
 
@@ -829,7 +833,11 @@ function resolveHumanBotProfile(
         style: style.style,
         temperature: style.temperature,
         topP: style.topP,
-        repertoire,
+        // A forced line is a fixed starter: it is played whole.
+        repertoire:
+            repertoire.mode === "weighted"
+                ? { ...repertoire, exitPercent: bookExitPercent(level.elo) }
+                : repertoire,
         timing,
     };
 }
@@ -905,7 +913,22 @@ function catalogTiming(elo: number) {
     return HUMAN_BOT_TIMINGS.find((timing) => timing.id === id)!;
 }
 
-/** How deep a bot follows its repertoire: weaker and less theoretical bots leave it sooner. */
+/**
+ * Chance that a bot leaves its repertoire at each of its moves after the first: a player of 800
+ * rarely knows theory past the first moves, and each game leaves it at a different point. With 35 %
+ * a bot of 800 plays on average about two moves of its repertoire; from 2200 it plays all of it.
+ */
+export function bookExitPercent(elo: number): number {
+    if (elo < 1000) return 35;
+    if (elo < 1200) return 25;
+    if (elo < 1400) return 18;
+    if (elo < 1600) return 12;
+    if (elo < 1900) return 7;
+    if (elo < 2200) return 3;
+    return 0;
+}
+
+/** How deep a bot follows its repertoire at most: weaker and less theoretical bots leave sooner. */
 function catalogMaxPly(spec: BotCatalogSpec): number {
     const theory = OPENING_STYLE_AXES[spec.opening].theory === "high";
     if (spec.elo < 1200) return 8;
@@ -923,6 +946,7 @@ function resolveCatalogProfile(spec: BotCatalogSpec): HumanBotProfile {
         mode: "weighted",
         maxPly: catalogMaxPly(spec),
         lines: families.flatMap(botFamilyLines),
+        exitPercent: bookExitPercent(spec.elo),
     };
     return {
         id: spec.id,
@@ -1027,6 +1051,7 @@ export function buildHumanBotOpeningRepertoire(
         version: profile.repertoire.version,
         mode: profile.repertoire.mode,
         maxPly: profile.repertoire.maxPly,
+        exitPercent: profile.repertoire.exitPercent ?? 0,
         lines: profile.repertoire.lines.map((line) => ({
             moves: [...line.moves],
             weight: line.weight,

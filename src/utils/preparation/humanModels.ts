@@ -157,6 +157,29 @@ export function sweepRatings(model: HumanModel, start: number): number[] {
     return values.filter((value, index) => values.indexOf(value) === index);
 }
 
+/**
+ * Where the autotune may go on past its sweep when the best rating is at an edge (the Rust side
+ * adds up to two more ratings): the model's range, one sweep step at a time.
+ */
+export function sweepLimits(model: HumanModel): { min: number; max: number; step: number } {
+    return isDscModel(model)
+        ? { min: DSC_ELO_MIN, max: DSC_ELO_MAX, step: 100 }
+        : { min: MAIA_ELO_MIN, max: MAIA_ELO_MAX, step: model === "maia3" ? 100 : 200 };
+}
+
+export const DSC_RATING_SYSTEMS = ["fide", "lichess"] as const;
+export type DscRatingSystem = (typeof DSC_RATING_SYSTEMS)[number];
+
+/**
+ * The scale DSC reads a twin's ratings on. Over-the-board players (FIDE ratings) on DSC's own FIDE
+ * scale: on the classical games of five grandmasters (2530 to 2790) it predicted their moves
+ * better than on Lichess's at any rating (I-87). Online players keep Lichess's, which the tables
+ * above were measured with.
+ */
+export function ratingSystemFor(platform: RatingPlatform | undefined): DscRatingSystem {
+    return platform === "other" ? "fide" : "lichess";
+}
+
 /** About how long `passes` passes of a model take, as "a–b min". */
 export function runMinutes(model: HumanModel, passes: number): string {
     const low = Math.max(1, Math.round(passes * PASS_MINUTES[model]));

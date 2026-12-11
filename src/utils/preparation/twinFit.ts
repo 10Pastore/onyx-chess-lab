@@ -9,8 +9,10 @@
  * - **fixed**: the profile's current way of playing, hand-made or not, on every game.
  *
  * Each run is compared with the same model at the player's converted rating (`startingRating`):
- * what the twin plays like at its default. The fitted runs leave the most recent games out and are
- * used only if they predict them better; the interface says when the default wins.
+ * what the twin plays like at its default. The fitted runs are checked by cross-validation (each
+ * game judges a fit made without it) and used only if they predict better that way; the interface
+ * says when the default wins. The autotune goes on past the edge of its sweep when the best rating
+ * is there (`sweepLimits`). With DSC, over-the-board players are measured on its FIDE scale.
  */
 import { commands, events, type PlayerStyleMeasurement } from "@/bindings";
 import type { Rhythm } from "@/utils/botRating";
@@ -22,8 +24,11 @@ import {
     clampModelElo,
     type HumanModel,
     isDscModel,
+    type DscRatingSystem,
+    ratingSystemFor,
     runMinutes,
     startingRating,
+    sweepLimits,
     sweepRatings,
 } from "./humanModels";
 import {
@@ -97,7 +102,22 @@ function storedPlay(play: TwinPlay & { model: HumanModel }): TwinPlay {
         simplification: play.simplification,
         temperature: play.temperature,
         model: play.model,
+        ...(play.ratingSystem ? { ratingSystem: play.ratingSystem } : {}),
     };
+}
+
+/**
+ * The DSC scale a run measures on: the autotune fits on the scale for the player's platform; the
+ * other runs judge the profile as it plays, on its own. `null` for Maia.
+ */
+export function ratingSystemOfRun(
+    kind: TwinFitKind,
+    profile: FitProfile,
+    play: ResolvedPlay,
+): DscRatingSystem | null {
+    if (!isDscModel(play.model)) return null;
+    if (kind === "autotune") return ratingSystemFor(profile.platform);
+    return play.ratingSystem ?? "lichess";
 }
 
 export function evaluationOf(
@@ -106,6 +126,7 @@ export function evaluationOf(
     baseElo: number,
     current: ResolvedPlay,
     gameDays: readonly (string | null)[] = [],
+    ratingSystem: DscRatingSystem | null = null,
 ): TwinEvaluation {
     // Above Maia's range the strength filter plays the rest: the fitted rating replaces the
     // profile's only inside the range.
@@ -120,6 +141,7 @@ export function evaluationOf(
                     simplification: 0,
                     temperature: measurement.temperature,
                     model: current.model,
+                    ...(ratingSystem ? { ratingSystem } : {}),
                 }
               : {
                     elo: current.elo,
@@ -127,6 +149,7 @@ export function evaluationOf(
                     simplification: measurement.weightsSimplification,
                     temperature: current.temperature,
                     model: current.model,
+                    ...(current.ratingSystem ? { ratingSystem: current.ratingSystem } : {}),
                 };
     // The games are listed newest first: the most recent strips, shown oldest first.
     const strips = [...measurement.strips]
@@ -143,6 +166,7 @@ export function evaluationOf(
         maia: measurement.maia,
         twin: measurement.styled,
         improves: measurement.improves,
+        folds: kind !== "fixed",
         aggression: {
             delta: measurement.aggression.delta,
             stdError: measurement.aggression.stdError,
@@ -180,6 +204,7 @@ export async function runTwinFit(options: {
     // model at the player's converted rating.
     const base =
         kind === "style" ? measurableElo(play.model, play.elo) : baselineElo(profile, play);
+    const ratingSystem = ratingSystemOfRun(kind, profile, play);
     const unlisten = await events.progressEvent.listen(({ payload }) => {
         if (payload.id === id && !payload.finished) onProgress(payload.progress);
     });
@@ -202,6 +227,8 @@ export async function runTwinFit(options: {
                 fitTemperature: kind === "autotune",
                 fitStyle: kind !== "autotune",
                 timeControl: rhythmOfProfile(profile.key, own),
+                ratingSystem,
+                sweepLimits: kind === "autotune" ? sweepLimits(play.model) : null,
                 fixed:
                     kind === "fixed"
                         ? {
@@ -220,6 +247,7 @@ export async function runTwinFit(options: {
             base,
             play,
             own.map((game) => game.day),
+            ratingSystem,
         );
     } finally {
         unlisten();

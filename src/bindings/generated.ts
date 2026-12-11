@@ -1604,7 +1604,13 @@ export type MoveAnalysis = { best: BestMoves[]; novelty: boolean; is_sacrifice: 
 export type NormalizedGame = { id: number; fen: string; event: string; event_id: number; site: string; site_id: number; date?: string | null; time?: string | null; round?: string | null; white: string; white_id: number; white_elo?: number | null; black: string; black_id: number; black_elo?: number | null; result: Outcome; time_control?: string | null; eco?: string | null; opening?: string | null; ply_count?: number | null; moves: string }
 export type OpeningBookConfig = { path: string; maxPly?: bigint }
 export type OpeningLineSide = "white" | "black" | "both"
-export type OpeningRepertoireConfig = { id: string; version?: number; mode?: OpeningRepertoireMode; maxPly?: number; lines?: WeightedOpeningLine[] }
+export type OpeningRepertoireConfig = { id: string; version?: number; mode?: OpeningRepertoireMode; maxPly?: number; lines?: WeightedOpeningLine[]; 
+/**
+ * Chance (0–100) that the bot leaves its repertoire at each of its moves after the first:
+ * weaker players drop out of theory early and at different points. A bot with it never
+ * falls back on the shared Polyglot book, which would put it back into theory.
+ */
+exitPercent?: number }
 export type OpeningRepertoireMode = "weighted" | "forcedLine" | "none"
 export type OpeningReport = { version: number; generatedAt: string; databaseName: string; databaseGames: number; position: PositionSummary; options: OpeningReportOptions; filters: ReportFilters; statistics: ReportStatistics; years: ReportYear[]; unknownYearGames: number; eloBands: ReportEloBand[]; unknownEloGames: number; 
 /**
@@ -1893,7 +1899,16 @@ timeControl?: string | null;
 /**
  * Evaluates this configuration on every game instead of fitting one (a twin edited by hand).
  */
-fixed?: TwinPlayConfig | null }
+fixed?: TwinPlayConfig | null; 
+/**
+ * DSC's rating scale (`fide`, `lichess` or `other`); `lichess` when missing. Maia ignores it.
+ */
+ratingSystem?: string | null; 
+/**
+ * Where the autotune may go on past its sweep: when the best rating is at an edge, the next
+ * step beyond it is measured too (up to `MAX_EDGE_EXTENSIONS`), within the range.
+ */
+sweepLimits?: SweepLimits | null }
 export type PlayerTree = { 
 /**
  * Games where the player had White, from the standard start (node 0 is the root).
@@ -2190,6 +2205,7 @@ file: string; id: number; playerWhite: boolean; opponentElo: number | null;
  * One of the most recent games, left out to check the weights.
  */
 test: boolean }
+export type SweepLimits = { min: number; max: number; step: number }
 /**
  * Time the player spent on their moves in one game, from consecutive `[%clk]` values and the
  * increment: what a twin needs to think like them (I-43).

@@ -17,6 +17,8 @@ export type RepertoireGeneratorSettings = {
     engineId: string | null;
     engineMs: number;
     maxPositions: number;
+    /** A line is not followed once fewer than this share of the games reach it, in percent. */
+    minReach: number;
     surprises: {
         mySideOnly: boolean;
         firstMove: number;
@@ -40,7 +42,9 @@ export const DEFAULT_GENERATOR_SETTINGS: RepertoireGeneratorSettings = {
     surpriseShare: 5,
     engineId: null,
     engineMs: 300,
-    maxPositions: 120,
+    // The "balanced" size (`SIZE_PRESETS`).
+    maxPositions: 200,
+    minReach: 0,
     // Matthew Sadler's defaults: from move 4, until fewer than 40 games, at most 5 %.
     surprises: { mySideOnly: true, firstMove: 4, stopGames: 40, maxShare: 5, maxLoss: 25 },
 };

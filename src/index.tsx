@@ -35,6 +35,7 @@ import {
   systemLanguageDetector,
 } from "./utils/language";
 import { runPendingIdentifierMigration } from "./utils/identifierMigration";
+import { confirmWindowClose } from "./utils/windowClose";
 
 // Must run before i18next caches its first detected language.
 prepareLanguageChoice(browserStorage());
@@ -85,9 +86,15 @@ const root = createRoot(container!);
 async function boot() {
   await runPendingIdentifierMigration();
   await Promise.allSettled([preloadTrainingAreas(), preloadPlayerAnalysis()]);
-  void getCurrentWindow().onCloseRequested(() =>
-    Promise.all([trainingAreasStorage.flush(), playerAnalysisStorage.flush()]).then(() => {}),
-  );
+  // The one close handler: Tauri destroys the window after each listener that does not prevent
+  // it, so asking about unsaved tabs must happen here, before the flush.
+  void getCurrentWindow().onCloseRequested(async (event) => {
+    if (!(await confirmWindowClose())) {
+      event.preventDefault();
+      return;
+    }
+    await Promise.all([trainingAreasStorage.flush(), playerAnalysisStorage.flush()]);
+  });
   root.render(<App />);
 }
 

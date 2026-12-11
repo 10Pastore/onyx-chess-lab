@@ -36,7 +36,8 @@ use super::{
 };
 use crate::{
     bot_candidates::{
-        policy_launch, prepare_policy_output, top_candidates, wait_for_maia_move, MaiaCandidate,
+        is_dsc_engine, policy_launch, prepare_policy_output, top_candidates, wait_for_maia_move,
+        MaiaCandidate,
     },
     bot_style::{move_traits, style_phase_factor, MoveTraits, StyleWeights, STYLE_STRENGTH},
     engine::{BaseEngine, GoMode},
@@ -58,8 +59,15 @@ const MISSING_PROBABILITY: f32 = 1e-4;
 /// Grid of weights tried for each axis.
 const GRID: [f32; 9] = [-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0];
 const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-/// Log-likelihood per move the style must gain on the held-out games to be used.
+/// Log-likelihood per move the fit must gain, out of fold, to be used.
 const MIN_GAIN: f64 = 0.002;
+/// Folds of the cross-validation: each game is left out of the fit once, so every position checks
+/// the result instead of only the most recent games.
+const FOLDS: usize = 5;
+/// Ratings the autotune may add beyond the edge of its sweep when the best one is at the edge.
+const MAX_EDGE_EXTENSIONS: usize = 2;
+/// DSC's ratings for the opponent (Maia's own range is 600–2600).
+const DSC_OPPONENT_RANGE: (i32, i32) = (400, 3200);
 /// Temperatures tried when the fit includes the variability: below 1 the twin repeats its most
 /// likely moves more, above 1 it spreads its choices (and its errors) more.
 const TEMPERATURES: [f32; 5] = [0.6, 0.8, 1.0, 1.25, 1.5];
@@ -105,6 +113,21 @@ pub struct PlayerStyleRequest {
     /// Evaluates this configuration on every game instead of fitting one (a twin edited by hand).
     #[serde(default)]
     pub fixed: Option<TwinPlayConfig>,
+    /// DSC's rating scale (`fide`, `lichess` or `other`); `lichess` when missing. Maia ignores it.
+    #[serde(default)]
+    pub rating_system: Option<String>,
+    /// Where the autotune may go on past its sweep: when the best rating is at an edge, the next
+    /// step beyond it is measured too (up to `MAX_EDGE_EXTENSIONS`), within the range.
+    #[serde(default)]
+    pub sweep_limits: Option<SweepLimits>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SweepLimits {
+    pub min: u32,
+    pub max: u32,
+    pub step: u32,
 }
 
 /// How a twin plays out of its book: Maia's rating, the style weights and the temperature.
@@ -469,33 +492,82 @@ struct EloSamples {
     samples: Vec<Sample>,
 }
 
-/// Deviations, the best configuration on the training samples and its check on the test ones.
-/// The first rating is the baseline; the others and the temperature are tried only by the fit.
-fn summarize(
+/// Sums of `fit` over several groups of samples.
+#[derive(Default)]
+struct Tally {
+    log_likelihood: f64,
+    top: f64,
+    top3: f64,
+    count: usize,
+}
+
+impl Tally {
+    fn add(&mut self, samples: &[&Sample], weights: StyleWeights, temperature: f32) {
+        if samples.is_empty() {
+            return;
+        }
+        let part = fit(samples, weights, temperature);
+        let n = samples.len();
+        self.log_likelihood += part.log_likelihood * n as f64;
+        self.top += f64::from(part.top) * n as f64;
+        self.top3 += f64::from(part.top3) * n as f64;
+        self.count += n;
+    }
+
+    fn fit(&self) -> StyleFit {
+        if self.count == 0 {
+            return StyleFit::default();
+        }
+        let n = self.count as f64;
+        StyleFit {
+            log_likelihood: self.log_likelihood / n,
+            top: (self.top / n) as f32,
+            top3: (self.top3 / n) as f32,
+        }
+    }
+}
+
+/// (rating index, weights, temperature).
+type FitChoice = (usize, StyleWeights, f32);
+
+/// The fold of each sample: by game when there are enough games, so a game never checks a fit
+/// it took part in; by position otherwise.
+fn fold_assignment(by_elo: &[EloSamples]) -> impl Fn(&Sample, usize) -> usize {
+    let mut games: Vec<u32> = by_elo
+        .iter()
+        .flat_map(|entry| entry.samples.iter().map(|sample| sample.game))
+        .collect();
+    games.sort_unstable();
+    games.dedup();
+    let by_game = games.len() >= FOLDS;
+    move |sample: &Sample, index: usize| {
+        if by_game {
+            games.binary_search(&sample.game).unwrap_or(0) % FOLDS
+        } else {
+            index % FOLDS
+        }
+    }
+}
+
+/// The configuration with the best log-likelihood on the samples `keep` lets through.
+fn best_choice(
     by_elo: &[EloSamples],
-    fit_temperature: bool,
-    fit_style: bool,
-    cancelled: bool,
-) -> PlayerStyleMeasurement {
-    let Some(base) = by_elo.first() else {
-        return PlayerStyleMeasurement {
-            cancelled,
-            temperature: 1.0,
-            ..Default::default()
-        };
-    };
-    let (base_test, base_train) = split(&base.samples);
-    let all: Vec<&Sample> = base.samples.iter().collect();
-    let temperatures: &[f32] = if fit_temperature {
-        &TEMPERATURES
-    } else {
-        &[1.0]
-    };
-    let grid: &[f32] = if fit_style { &GRID } else { &[0.0] };
-    // (rating index, weights, temperature) with the best log-likelihood on the older games.
+    temperatures: &[f32],
+    grid: &[f32],
+    keep: &dyn Fn(&Sample, usize) -> bool,
+) -> FitChoice {
     let mut best = (0, StyleWeights::NEUTRAL, 1.0_f32, f64::NEG_INFINITY);
     for (index, entry) in by_elo.iter().enumerate() {
-        let (_, train) = split(&entry.samples);
+        let train: Vec<&Sample> = entry
+            .samples
+            .iter()
+            .enumerate()
+            .filter(|(position, sample)| keep(sample, *position))
+            .map(|(_, sample)| sample)
+            .collect();
+        if train.is_empty() {
+            continue;
+        }
         for &temperature in temperatures {
             // A temperature other than 1 has to earn its place.
             let penalty = if (temperature - 1.0).abs() < 1e-6 {
@@ -517,16 +589,75 @@ fn summarize(
             }
         }
     }
-    let (index, weights, temperature, _) = best;
-    let (chosen_test, _) = split(&by_elo[index].samples);
-    let maia = fit(&base_test, StyleWeights::NEUTRAL, 1.0);
-    let styled_fit = fit(&chosen_test, weights, temperature);
-    let strips = strips(&chosen_test, weights, temperature);
+    (best.0, best.1, best.2)
+}
+
+/// Samples of one fold.
+fn in_fold<'a>(
+    samples: &'a [Sample],
+    fold: &dyn Fn(&Sample, usize) -> usize,
+    which: usize,
+) -> Vec<&'a Sample> {
+    samples
+        .iter()
+        .enumerate()
+        .filter(|(index, sample)| fold(sample, *index) == which)
+        .map(|(_, sample)| sample)
+        .collect()
+}
+
+/// Deviations and the best configuration, checked by cross-validation: in each fold the
+/// configuration is chosen without its games and judged on them, so the gain reported is what the
+/// choice earns on games it has not seen, measured on every position. The first rating is the
+/// baseline; the others and the temperature are tried only by the fit.
+fn summarize(
+    by_elo: &[EloSamples],
+    fit_temperature: bool,
+    fit_style: bool,
+    cancelled: bool,
+) -> PlayerStyleMeasurement {
+    let Some(base) = by_elo.first() else {
+        return PlayerStyleMeasurement {
+            cancelled,
+            temperature: 1.0,
+            ..Default::default()
+        };
+    };
+    let all: Vec<&Sample> = base.samples.iter().collect();
+    let temperatures: &[f32] = if fit_temperature {
+        &TEMPERATURES
+    } else {
+        &[1.0]
+    };
+    let grid: &[f32] = if fit_style { &GRID } else { &[0.0] };
+    let fold = fold_assignment(by_elo);
+    let mut chosen = Tally::default();
+    let mut baseline = Tally::default();
+    for which in 0..FOLDS {
+        let keep = |sample: &Sample, index: usize| fold(sample, index) != which;
+        let (index, weights, temperature) = best_choice(by_elo, temperatures, grid, &keep);
+        chosen.add(
+            &in_fold(&by_elo[index].samples, &fold, which),
+            weights,
+            temperature,
+        );
+        baseline.add(
+            &in_fold(&base.samples, &fold, which),
+            StyleWeights::NEUTRAL,
+            1.0,
+        );
+    }
+    let (index, weights, temperature) = best_choice(by_elo, temperatures, grid, &|_, _| true);
+    let maia = baseline.fit();
+    let styled_fit = chosen.fit();
+    // The strips show the most recent games with the configuration finally chosen.
+    let (recent, _) = split(&by_elo[index].samples);
+    let strips = strips(&recent, weights, temperature);
     let baseline_chosen =
         index == 0 && weights == StyleWeights::NEUTRAL && (temperature - 1.0).abs() < 1e-6;
     PlayerStyleMeasurement {
-        train_positions: base_train.len() as u32,
-        test_positions: base_test.len() as u32,
+        train_positions: all.len() as u32,
+        test_positions: all.len() as u32,
         aggression: deviation(&all, |traits| traits.aggression),
         simplification: deviation(&all, |traits| traits.simplification),
         weights_aggression: weights.aggression,
@@ -537,17 +668,42 @@ fn summarize(
             .iter()
             .map(|entry| EloFit {
                 elo: entry.elo,
-                fit: fit(&split(&entry.samples).0, StyleWeights::NEUTRAL, 1.0),
+                fit: fit(
+                    &entry.samples.iter().collect::<Vec<_>>(),
+                    StyleWeights::NEUTRAL,
+                    1.0,
+                ),
             })
             .collect(),
         strips,
         improves: !baseline_chosen
-            && !base_test.is_empty()
+            && !all.is_empty()
             && styled_fit.log_likelihood > maia.log_likelihood + MIN_GAIN,
         maia,
         styled: styled_fit,
         fixed: false,
         cancelled,
+    }
+}
+
+/// The rating to measure next when the best one so far is at an edge of those measured: the
+/// curve may still be rising past it. `None` when it is inside, or the range ends there.
+fn edge_rating(by_elo: &[EloSamples], fit_temperature: bool, limits: SweepLimits) -> Option<u32> {
+    let temperatures: &[f32] = if fit_temperature {
+        &TEMPERATURES
+    } else {
+        &[1.0]
+    };
+    let (index, _, _) = best_choice(by_elo, temperatures, &[0.0], &|_, _| true);
+    let best = by_elo.get(index)?.elo;
+    let lowest = by_elo.iter().map(|entry| entry.elo).min()?;
+    let highest = by_elo.iter().map(|entry| entry.elo).max()?;
+    if best == highest && highest + limits.step <= limits.max {
+        Some(highest + limits.step)
+    } else if best == lowest && lowest >= limits.min + limits.step {
+        Some(lowest - limits.step)
+    } else {
+        None
     }
 }
 
@@ -697,6 +853,15 @@ pub async fn measure_player_style(
     maia.init_uci().await?;
     maia.set_option_if_supported("MultiPV", "1").await?;
     let mut caller_options: Vec<String> = Vec::new();
+    let dsc = is_dsc_engine(std::path::Path::new(&request.maia_path));
+    if let Some(system) = request
+        .rating_system
+        .as_deref()
+        .filter(|system| ["fide", "lichess", "other"].contains(system))
+    {
+        maia.set_option_if_supported("RatingSystem", system).await?;
+        caller_options.push("RatingSystem".into());
+    }
     if let Some(rhythm) = request
         .time_control
         .as_deref()
@@ -712,12 +877,27 @@ pub async fn measure_player_style(
     )
     .await?;
 
-    let ratings = ratings_to_measure(&request);
-    let total = positions.len() * ratings.len();
+    let mut ratings: std::collections::VecDeque<u32> = ratings_to_measure(&request).into();
     let mut by_elo: Vec<EloSamples> = Vec::with_capacity(ratings.len());
     let mut cancelled = false;
     let mut failure: Option<Error> = None;
-    'ratings: for (pass, &elo) in ratings.iter().enumerate() {
+    let mut extensions = 0;
+    let (opponent_min, opponent_max) = if dsc { DSC_OPPONENT_RANGE } else { (600, 2600) };
+    'ratings: loop {
+        let Some(elo) = ratings.pop_front().or_else(|| {
+            // Every rating asked for is measured: go on past an edge if the best one is there.
+            let limits = request.sweep_limits.filter(|_| request.fixed.is_none())?;
+            if extensions >= MAX_EDGE_EXTENSIONS {
+                return None;
+            }
+            let next = edge_rating(&by_elo, request.fit_temperature, limits)?;
+            extensions += 1;
+            Some(next)
+        }) else {
+            break;
+        };
+        let pass = by_elo.len();
+        let total = positions.len() * (pass + 1 + ratings.len());
         // One pass of Maia per rating over the same positions.
         maia.set_option_if_supported("SelfElo", elo).await?;
         maia.set_option_if_supported("Elo", elo).await?;
@@ -732,7 +912,9 @@ pub async fn measure_player_style(
             let Some((chess, recapture_on)) = replay(&position.moves) else {
                 continue;
             };
-            let opponent_elo = position.opponent_elo.map(|elo| elo.clamp(600, 2600));
+            let opponent_elo = position
+                .opponent_elo
+                .map(|elo| elo.clamp(opponent_min, opponent_max));
             if opponent_elo != opponent {
                 if let Some(elo) = opponent_elo {
                     maia.set_option_if_supported("OppoElo", elo).await?;
@@ -998,8 +1180,76 @@ mod tests {
             fit_style: None,
             time_control: None,
             fixed: None,
+            rating_system: None,
+            sweep_limits: None,
         };
         assert_eq!(ratings_to_measure(&request), vec![1500, 1300, 1700]);
+    }
+
+    /// The same positions at several ratings: at `best` the player's move is the first choice,
+    /// further away it is less and less likely.
+    fn rising(ratings: &[u32], best: u32) -> Vec<EloSamples> {
+        ratings
+            .iter()
+            .map(|&elo| {
+                let distance = (elo.abs_diff(best) / 100) as f32;
+                let first = (0.6 - 0.1 * distance).max(0.25);
+                EloSamples {
+                    elo,
+                    samples: (0..200)
+                        .map(|index| Sample {
+                            probabilities: vec![first, 0.9 - first, 0.1],
+                            traits: vec![traits(0.0, 0.0); 3],
+                            likely: vec![true, true, false],
+                            played: usize::from(index % 4 == 3),
+                            phase: 1.0,
+                            test: index % 4 == 0,
+                            game: index as u32 / 10,
+                        })
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_steady_rise_with_the_rating_moves_the_twin_up() {
+        // The baseline first: 2700, then the sweep.
+        let measurement = summarize(
+            &rising(&[2700, 2500, 2600, 2800, 2900], 2900),
+            false,
+            false,
+            false,
+        );
+        assert_eq!(measurement.elo, 2900);
+        assert!(measurement.improves);
+        // Checked on every position, not only on the most recent games.
+        assert_eq!(measurement.test_positions, 200);
+        assert!(measurement.styled.log_likelihood > measurement.maia.log_likelihood);
+    }
+
+    #[test]
+    fn the_baseline_stays_when_no_rating_predicts_better() {
+        let measurement = summarize(&rising(&[2700, 2600, 2800], 2700), false, false, false);
+        assert_eq!(measurement.elo, 2700);
+        assert!(!measurement.improves);
+    }
+
+    #[test]
+    fn the_sweep_goes_on_past_an_edge_only_within_its_range() {
+        let limits = SweepLimits {
+            min: 600,
+            max: 3000,
+            step: 100,
+        };
+        let at_top = rising(&[2700, 2600, 2800], 3000);
+        assert_eq!(edge_rating(&at_top, false, limits), Some(2900));
+        let at_bottom = rising(&[2700, 2600, 2800], 2300);
+        assert_eq!(edge_rating(&at_bottom, false, limits), Some(2500));
+        let inside = rising(&[2700, 2600, 2800], 2700);
+        assert_eq!(edge_rating(&inside, false, limits), None);
+        let at_limit = rising(&[2800, 2900, 3000], 3200);
+        assert_eq!(edge_rating(&at_limit, false, limits), None);
     }
 
     #[test]

@@ -24,6 +24,9 @@ import {
     type HumanModel,
     platformOfGames,
     RATING_PLATFORMS,
+    DSC_RATING_SYSTEMS,
+    isDscModel,
+    ratingSystemFor,
     startingRating,
 } from "./humanModels";
 import { TWIN_ELO_MAX, TWIN_RHYTHMS, type TwinThinking } from "./twin";
@@ -49,6 +52,8 @@ const playSchema = z.object({
     temperature: z.number().min(0.3).max(3),
     /** The model it plays with; Maia 3 5M when missing (every twin before v2). */
     model: z.enum(HUMAN_MODELS).optional(),
+    /** DSC's rating scale for `elo`; Lichess's when missing (every DSC twin fitted before I-87). */
+    ratingSystem: z.enum(DSC_RATING_SYSTEMS).optional(),
 });
 export type TwinPlay = z.infer<typeof playSchema>;
 
@@ -78,6 +83,8 @@ const evaluationSchema = z.object({
     /** Trait deviations of the player against Maia (delta and standard error). */
     aggression: z.object({ delta: z.number(), stdError: z.number() }).optional(),
     simplification: z.object({ delta: z.number(), stdError: z.number() }).optional(),
+    /** Checked by cross-validation on every position instead of on the most recent games. */
+    folds: z.boolean().optional(),
     /** Maia alone at each rating tried. */
     eloFits: z.array(z.object({ elo: z.number(), fit: fitSchema })).default([]),
     /** The checked games, oldest first: the rank of each move played (`1`, `2`, `3` or `x`). */
@@ -267,6 +274,7 @@ export function resolvePlay(
         const model = autoModel(installed, profile.platform, rating);
         return {
             ...neutralPlay(startingRating(model, profile.platform, rating)),
+            ...(isDscModel(model) ? { ratingSystem: ratingSystemFor(profile.platform) } : {}),
             model,
             automatic: true,
             fallback: false,

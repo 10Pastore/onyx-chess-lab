@@ -1,6 +1,6 @@
 /**
- * Repertoire generator (I-40): expands the position level by level, choosing one move of the user
- * by the focus and the opponent's likely replies, every user move checked with the engine.
+ * Repertoire generator (I-40): expands the most likely positions first, choosing one move of the
+ * user by the focus and the opponent's likely replies, every user move checked with the engine.
  */
 import type { EngineEvaluator, MaiaSampler } from "./engines";
 import { isGameOver, playUci, positionKey, sideToMove } from "./positions";
@@ -246,33 +246,83 @@ async function opponentReplies(
         .slice(0, Math.max(1, config.opponent.maxReplies));
 }
 
+/**
+ * Share of the games, 0–1, that stay inside the repertoire to the end of one of its lines: the
+ * opponent's replies left out (rare, or beyond the replies per position) are what it misses.
+ */
+function coverage(node: GeneratedNode): number {
+    return node.children.length === 0
+        ? (node.reach ?? 0)
+        : node.children.reduce((sum, child) => sum + coverage(child), 0);
+}
+
 function countLeaves(node: GeneratedNode): number {
     return node.children.length === 0
         ? 1
         : node.children.reduce((sum, child) => sum + countLeaves(child), 0);
 }
 
+/** Positions taken per wave at most: the engine checks the user positions of a wave in one call. */
+const WAVE = 12;
+/** A wave takes only positions at least this likely relative to the most likely one. */
+const WAVE_RATIO = 0.5;
+
+type Pending = { node: GeneratedNode; ply: number };
+
 export async function generateRepertoire(
     config: GeneratorConfig,
     deps: GeneratorDeps,
 ): Promise<GeneratedRepertoire> {
-    const root: GeneratedNode = { fen: config.rootFen, uci: "", san: "", by: "root", children: [] };
+    const root: GeneratedNode = {
+        fen: config.rootFen,
+        uci: "",
+        san: "",
+        by: "root",
+        reach: 1,
+        children: [],
+    };
     const expanded = new Map<string, GeneratedNode>([[positionKey(config.rootFen), root]]);
-    let frontier: GeneratedNode[] = [root];
+    const minReach = Math.max(0, config.minReach ?? 0) / 100;
+    // The most likely positions first, so the position limit cuts the rarest lines and never the
+    // main ones; between equally likely positions, the shallower first.
+    let queue: Pending[] = isGameOver(root.fen) || config.depth < 1 ? [] : [{ node: root, ply: 0 }];
     let positions = 0;
+    let deepestPly = 0;
 
-    for (let ply = 0; ply < config.depth && frontier.length > 0; ply += 1) {
+    /** Adds a new child to the tree and, if it is worth expanding, to the queue. */
+    const attach = (parent: Pending, child: GeneratedNode) => {
+        parent.node.children.push(child);
+        deepestPly = Math.max(deepestPly, parent.ply + 1);
+        const key = positionKey(child.fen);
+        if (expanded.has(key)) {
+            child.transposition = true;
+            return;
+        }
+        expanded.set(key, child);
+        const ply = parent.ply + 1;
+        if (ply < config.depth && (child.reach ?? 0) >= minReach && !isGameOver(child.fen)) {
+            queue.push({ node: child, ply });
+        }
+    };
+
+    while (queue.length > 0 && positions < config.maxPositions) {
         abortIfNeeded(deps.signal);
-        const next: GeneratedNode[] = [];
-        const open = frontier.filter((node) => !isGameOver(node.fen));
-        const userNodes = open.filter((node) => sideToMove(node.fen) === config.color);
-        const opponentNodes = open.filter((node) => sideToMove(node.fen) !== config.color);
+        queue.sort((a, b) => (b.node.reach ?? 0) - (a.node.reach ?? 0) || a.ply - b.ply);
+        const floor = (queue[0].node.reach ?? 0) * WAVE_RATIO;
+        const similar = queue.findIndex((item) => (item.node.reach ?? 0) < floor);
+        const wave = queue.slice(
+            0,
+            Math.min(WAVE, config.maxPositions - positions, similar < 0 ? queue.length : similar),
+        );
+        queue = queue.slice(wave.length);
+        const userItems = wave.filter((item) => sideToMove(item.node.fen) === config.color);
+        const opponentItems = wave.filter((item) => sideToMove(item.node.fen) !== config.color);
 
         deps.onProgress?.({ phase: "engine", positions });
-        const views = await deps.evaluator.evaluate(userNodes.map((node) => node.fen));
-        for (const [index, node] of userNodes.entries()) {
+        const views = await deps.evaluator.evaluate(userItems.map((item) => item.node.fen));
+        for (const [index, item] of userItems.entries()) {
             abortIfNeeded(deps.signal);
-            if (positions >= config.maxPositions) break;
+            const node = item.node;
             const view = views[index];
             if (!view) continue;
             const position = await deps.source.position(node.fen, deps.signal);
@@ -280,7 +330,7 @@ export async function generateRepertoire(
             positions += 1;
             deps.onProgress?.({ phase: "tree", positions });
             if (!choice) continue;
-            const child: GeneratedNode = {
+            attach(item, {
                 fen: choice.fen,
                 uci: choice.uci,
                 san: choice.san,
@@ -297,20 +347,14 @@ export async function generateRepertoire(
                     (deps.source.modelGame
                         ? await deps.source.modelGame(choice.fen, deps.signal)
                         : undefined),
+                reach: node.reach,
                 children: [],
-            };
-            node.children.push(child);
-            const key = positionKey(child.fen);
-            if (expanded.has(key)) child.transposition = true;
-            else {
-                expanded.set(key, child);
-                next.push(child);
-            }
+            });
         }
 
-        for (const node of opponentNodes) {
+        for (const item of opponentItems) {
             abortIfNeeded(deps.signal);
-            if (positions >= config.maxPositions) break;
+            const node = item.node;
             deps.onProgress?.({ phase: "source", positions });
             const position = await deps.source.position(node.fen, deps.signal);
             const replies = await opponentReplies(node.fen, position, config, deps);
@@ -318,26 +362,21 @@ export async function generateRepertoire(
             for (const reply of replies) {
                 const played = playUci(node.fen, reply.uci);
                 if (!played) continue;
-                const child: GeneratedNode = {
+                attach(item, {
                     fen: played.fen,
                     uci: played.uci,
                     san: played.san,
                     by: "opponent",
                     stats: reply.stats,
                     share: reply.share,
+                    reach: (node.reach ?? 0) * (reply.share / 100),
                     children: [],
-                };
-                node.children.push(child);
-                const key = positionKey(child.fen);
-                if (expanded.has(key)) child.transposition = true;
-                else {
-                    expanded.set(key, child);
-                    next.push(child);
-                }
+                });
             }
         }
-        frontier = next;
     }
+    // What the position limit left unexpanded.
+    const cutByLimit = queue.length;
 
     // An evaluation at the end of every line, for its symbol.
     const leaves: GeneratedNode[] = [];
@@ -366,6 +405,9 @@ export async function generateRepertoire(
         generatedAt: new Date().toISOString(),
         positions,
         lines: root.children.length ? countLeaves(root) : 0,
+        coverage: root.children.length ? coverage(root) : 0,
+        cutByLimit,
+        deepestPly,
         engineName: deps.evaluator.engine.name,
         maiaName: deps.maia?.engine.name,
         sourceSummary: deps.source.summary

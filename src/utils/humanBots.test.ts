@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buildHumanBotPlay, getHumanBotProfile, humanBotStyleWeights } from "./humanBots";
+import {
+    bookExitPercent,
+    buildHumanBotOpeningRepertoire,
+    buildHumanBotPlay,
+    generatedHumanBotProfile,
+    getHumanBotProfile,
+    HUMAN_BOT_PROFILES,
+    humanBotStyleWeights,
+} from "./humanBots";
 
 describe("human bot play styles", () => {
     it("turns the decision style into weights", () => {
@@ -19,5 +27,28 @@ describe("human bot play styles", () => {
         const play = buildHumanBotPlay(getHumanBotProfile("vera"), null);
         expect(play.verifierPath).toBeNull();
         expect(play.elo).toBe(1500);
+    });
+});
+
+describe("leaving the repertoire", () => {
+    it("is more likely the weaker the bot, and never from 2200", () => {
+        const ratings = [800, 1100, 1300, 1500, 1800, 2100, 2400];
+        const chances = ratings.map(bookExitPercent);
+        expect(chances[0]).toBe(35);
+        expect(chances.at(-1)).toBe(0);
+        for (let index = 1; index < chances.length; index++) {
+            expect(chances[index]).toBeLessThan(chances[index - 1]);
+        }
+    });
+
+    it("reaches the game with every catalogue bot, but not with a forced line", () => {
+        for (const profile of HUMAN_BOT_PROFILES) {
+            const config = buildHumanBotOpeningRepertoire(profile);
+            const expected =
+                profile.repertoire.mode === "weighted" ? bookExitPercent(profile.elo) : 0;
+            expect(config.exitPercent).toBe(expected);
+        }
+        expect(buildHumanBotOpeningRepertoire(getHumanBotProfile("sofia")).exitPercent).toBe(0);
+        expect(generatedHumanBotProfile(7, 850).repertoire.exitPercent).toBe(35);
     });
 });

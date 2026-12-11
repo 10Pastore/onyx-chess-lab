@@ -35,8 +35,10 @@ import PendingPgnNotice from "../files/PendingPgnNotice";
 import { positionFromFen } from "@/utils/chessops";
 import { generateBasicMate } from "@/utils/basicMates";
 import { computeEndgameObjective } from "@/utils/endgameObjectives";
-import { MAIA_ELO_MAX } from "@/utils/humanBots";
-import { preferredMaia } from "@/utils/maiaChoice";
+import { getHumanBotProfile, HUMAN_BOT_PROFILES, type HumanBotProfileId } from "@/utils/humanBots";
+import { BotModelLine, useBotModel } from "@/components/boards/BotModelLine";
+import { BotSummaryCard } from "@/components/boards/BotPicker";
+import { SavedTwinPicker, TwinCard, type TwinOpponent } from "@/components/boards/OpponentForm";
 import { launchTrainingPosition } from "@/utils/trainingLaunch";
 import {
   acceptComputedEndgameObjective,
@@ -67,11 +69,26 @@ import SectionHelp from "@/components/common/SectionHelp";
 const BUNDLED_ENDGAMES_VERSION = 2;
 const bundledEndgameFiles = ["FinalesParte1.pgn", "FinalesParte2.pgn", "FinalesParte3.pgn"];
 
-type OpponentMode = "best" | "maia";
+type OpponentMode = "best" | "human";
 type EndgameView = "themes" | "sets" | "mates";
 
-/** The best defense is the default opponent (I-07); Maia stays as the practical option. */
-const endgameOpponentAtom = atomWithStorage<OpponentMode>("endgameOpponentMode", "best");
+/**
+ * The best defense is the default opponent (I-07). The practical one is a human bot or a saved
+ * twin, played with DSC when it is installed (Maia otherwise), as in a game. Stored as "maia"
+ * before, when it was Maia at its top rating.
+ */
+const endgameOpponentAtom = atomWithStorage<OpponentMode | "maia">("endgameOpponentMode", "best");
+
+/** The catalogue bot nearest to 2200: a solid club player who defends like one. */
+function defaultEndgameBotId(): HumanBotProfileId {
+  return [...HUMAN_BOT_PROFILES].sort((a, b) => Math.abs(a.elo - 2200) - Math.abs(b.elo - 2200))[0]
+    .id;
+}
+
+type EndgameBot = { profileId: HumanBotProfileId; twin?: TwinOpponent };
+const endgameBotAtom = atomWithStorage<EndgameBot>("endgameHumanBot", {
+  profileId: defaultEndgameBotId(),
+});
 
 export default function EndgameTrainingV2Page() {
   const { t: trainingT } = useTrainingTranslation();
@@ -83,7 +100,10 @@ export default function EndgameTrainingV2Page() {
   const setInputColor = useSetAtom(gameInputColorAtom);
   const setPlayer1 = useSetAtom(gamePlayer1SettingsAtom);
   const setPlayer2 = useSetAtom(gamePlayer2SettingsAtom);
-  const [opponentMode, setOpponentMode] = useAtom(endgameOpponentAtom);
+  const [storedOpponentMode, setOpponentMode] = useAtom(endgameOpponentAtom);
+  const opponentMode: OpponentMode = storedOpponentMode === "best" ? "best" : "human";
+  const [endgameBot, setEndgameBot] = useAtom(endgameBotAtom);
+  const botProfile = getHumanBotProfile(endgameBot.profileId);
   const [view, setView] = useState<EndgameView>("themes");
   const [feedback, setFeedback] = useState<{ text: string; color?: string } | null>(null);
   const [resolving, setResolving] = useState<ObjectiveProgress | null>(null);
@@ -108,11 +128,10 @@ export default function EndgameTrainingV2Page() {
     [areas.endgames.positions, sets],
   );
 
-  // The managed Maia first, never DSC: the practical opponent plays at Maia's top rating, on
-  // Maia's scale. Switching Maia off in the analysis panel does not uninstall it.
-  const maiaEngine = useMemo(() => preferredMaia(storedEngines), [storedEngines]);
+  // The human model the practical opponent plays with: DSC first, as the bots of a game.
+  const botModel = useBotModel(null);
   const stockfishEngine = useMemo(() => findObjectiveEngine(storedEngines), [storedEngines]);
-  const selectedEngine = opponentMode === "maia" ? maiaEngine : stockfishEngine;
+  const selectedEngine = opponentMode === "human" ? (botModel?.engine ?? null) : stockfishEngine;
 
   useEffect(() => {
     if (
@@ -348,10 +367,10 @@ export default function EndgameTrainingV2Page() {
     if (!selectedEngine) {
       setFeedback({
         text:
-          opponentMode === "maia"
+          opponentMode === "human"
             ? trainingT(
-                "Training.Copy.InstallandenableMaia3.1f0572bc",
-                "Install and enable Maia 3, or select Stockfish.",
+                "Endgames.Opponent.InstallHuman",
+                "Install DSC or Maia 3, or choose the best defense.",
               )
             : trainingT(
                 "Training.Copy.InstallandenableStockfishor.f6a203ba",
@@ -368,13 +387,23 @@ export default function EndgameTrainingV2Page() {
         ? { seconds: timeControlSeconds * 1000, increment: 0 }
         : undefined,
     });
+    if (opponentMode === "human") {
+      // Without an engine of its own the bot takes the human model of the game's setting.
+      setPlayer2({
+        type: "humanBot",
+        engine: null,
+        profileId: endgameBot.profileId,
+        twin: endgameBot.twin,
+        humanTiming: Boolean(timeControlSeconds),
+      });
+      return true;
+    }
     setPlayer2({
       type: "engine",
       engine: selectedEngine,
-      go: opponentMode === "maia" ? { t: "Depth", c: 1 } : { t: "Depth", c: 18 },
-      presetId: opponentMode === "maia" ? "custom" : "strong",
-      targetElo: opponentMode === "maia" ? MAIA_ELO_MAX : undefined,
-      tablebaseDefense: opponentMode === "best",
+      go: { t: "Depth", c: 18 },
+      presetId: "strong",
+      tablebaseDefense: true,
     });
     return true;
   }
@@ -512,12 +541,8 @@ export default function EndgameTrainingV2Page() {
                   ),
                 },
                 {
-                  value: "maia",
-                  label: maiaEngine
-                    ? trainingT("Endgames.Opponent.Maia", "Practical · Maia {{elo}}", {
-                        elo: MAIA_ELO_MAX,
-                      })
-                    : trainingT("Training.Copy.Maianotinstalled.1dd2fb71", "Maia not installed"),
+                  value: "human",
+                  label: trainingT("Endgames.Opponent.Human", "Practical · human bot or twin"),
                 },
               ]}
               onChange={(value) => value && setOpponentMode(value as OpponentMode)}
@@ -526,13 +551,41 @@ export default function EndgameTrainingV2Page() {
           </Group>
         </Group>
 
-        {opponentMode === "maia" && !maiaEngine && (
+        {opponentMode === "human" && !botModel && (
           <MaiaRequiredAlert>
             {trainingT(
-              "Endgames.Opponent.NoMaia",
-              "The practical opponent plays with Maia 3, which is not installed. Install it or choose the best defense.",
+              "Endgames.Opponent.NoHumanModel",
+              "The practical opponent plays with DSC or Maia 3, and neither is installed. Install one or choose the best defense.",
             )}
           </MaiaRequiredAlert>
+        )}
+
+        {opponentMode === "human" && (
+          <Stack gap="xs" maw={460}>
+            {endgameBot.twin ? (
+              <TwinCard
+                twin={endgameBot.twin}
+                onChange={(twin) => setEndgameBot((previous) => ({ ...previous, twin }))}
+                onRemove={() => setEndgameBot((previous) => ({ ...previous, twin: undefined }))}
+              />
+            ) : (
+              <>
+                <BotSummaryCard
+                  profile={botProfile}
+                  clock={undefined}
+                  repertoireLabel={trainingT(
+                    "Endgames.Opponent.BotNote",
+                    "Defends with its level and style; its opening repertoire is not used here.",
+                  )}
+                  onChange={(profileId) => setEndgameBot({ profileId })}
+                />
+                <BotModelLine selected={null} />
+                <SavedTwinPicker
+                  onPick={(twin) => setEndgameBot((previous) => ({ ...previous, twin }))}
+                />
+              </>
+            )}
+          </Stack>
         )}
 
         {feedback && (

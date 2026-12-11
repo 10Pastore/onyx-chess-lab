@@ -815,8 +815,8 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
       // Sampling from Maia's policy with the profile's temperature (1 by default: as often as a
       // player of that rating would). Its style reweighs the candidates like a catalogue
       // profile's; with Stockfish the bot applies the temperature itself.
-      // DSC samples by itself at the profile's temperature, on the scale of Lichess ratings the
-      // twin was measured with, and with the rhythm of the game.
+      // DSC samples by itself at the profile's temperature, on the rating scale the twin was
+      // measured with (Lichess's unless it was fitted on FIDE's), and with the rhythm of the game.
       const rhythm = settings.timeControl
         ? rhythmOfClock(settings.timeControl)
         : resolved && resolved.profile.key !== "general"
@@ -848,7 +848,7 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
         { name: "MultiPV", value: 1 },
         ...(dsc
           ? [
-              { name: "RatingSystem", value: "lichess" },
+              { name: "RatingSystem", value: resolved?.play.ratingSystem ?? "lichess" },
               { name: "TimeControl", value: rhythm },
             ]
           : []),

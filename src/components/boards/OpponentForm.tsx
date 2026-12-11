@@ -725,7 +725,7 @@ export function OpponentForm({
 }
 
 /** The twin of a player card in place of a catalogue profile (I-43). */
-function TwinCard({
+export function TwinCard({
   twin,
   timeControl,
   onChange,
@@ -881,7 +881,7 @@ function TwinCard({
 }
 
 /** Picks one of the saved twins as the opponent. */
-function SavedTwinPicker({ onPick }: { onPick: (twin: TwinOpponent) => void }) {
+export function SavedTwinPicker({ onPick }: { onPick: (twin: TwinOpponent) => void }) {
   const { t } = useTranslation();
   const { twins } = useSavedTwins();
   if (!twins || twins.length === 0) return null;

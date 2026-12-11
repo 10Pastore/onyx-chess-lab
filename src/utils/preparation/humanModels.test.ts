@@ -7,11 +7,13 @@ import {
     humanModelEngines,
     platformOfGames,
     platformOfSite,
+    ratingSystemFor,
     startingRating,
+    sweepLimits,
     sweepRatings,
 } from "./humanModels";
 import { resolvePlay, type TwinProfile } from "./savedTwins";
-import { evaluationOf, rhythmOfProfile } from "./twinFit";
+import { evaluationOf, ratingSystemOfRun, rhythmOfProfile } from "./twinFit";
 
 const all = new Set<HumanModel>(["maia3", "maia3-79m", "dsc-79m"]);
 const basic = new Set<HumanModel>(["maia3"]);
@@ -195,5 +197,59 @@ describe("how a profile plays", () => {
             { day: "2026-11-01", ranks: "1x" },
             { day: "2026-11-30", ranks: "12" },
         ]);
+    });
+});
+
+describe("DSC's rating scale", () => {
+    it("reads over-the-board ratings on FIDE's scale and online ones on Lichess's", () => {
+        expect(ratingSystemFor("other")).toBe("fide");
+        expect(ratingSystemFor("lichess")).toBe("lichess");
+        expect(ratingSystemFor("chesscom")).toBe("lichess");
+        expect(ratingSystemFor(undefined)).toBe("lichess");
+    });
+
+    it("gives a default DSC profile the scale of its platform", () => {
+        const otb = profile({ rating: 2750, platform: "other" });
+        expect(resolvePlay(otb, all)).toMatchObject({ model: "dsc-79m", ratingSystem: "fide" });
+        expect(resolvePlay(profile({ rating: 1800 }), all)).toMatchObject({
+            ratingSystem: "lichess",
+        });
+        expect(resolvePlay(profile(), all).ratingSystem).toBeUndefined();
+    });
+
+    it("keeps Lichess's for DSC twins fitted before, and fits on the platform's", () => {
+        const fitted = profile({
+            rating: 2750,
+            platform: "other",
+            origin: "fitted",
+            play: { elo: 2750, aggression: 0, simplification: 0, temperature: 1, model: "dsc-79m" },
+        });
+        const play = resolvePlay(fitted, all);
+        expect(ratingSystemOfRun("fixed", fitted, play)).toBe("lichess");
+        expect(ratingSystemOfRun("autotune", fitted, play)).toBe("fide");
+        expect(ratingSystemOfRun("autotune", fitted, resolvePlay(fitted, basic))).toBeNull();
+        const measurement = {
+            elo: 2900,
+            temperature: 1,
+            weightsAggression: 0,
+            weightsSimplification: 0,
+            testPositions: 400,
+            maia: { logLikelihood: -1.2, top: 0.6, top3: 0.85 },
+            styled: { logLikelihood: -1.15, top: 0.6, top3: 0.86 },
+            improves: true,
+            aggression: { played: 0, expected: 0, delta: 0, stdError: 0.1 },
+            simplification: { played: 0, expected: 0, delta: 0, stdError: 0.1 },
+            eloFits: [],
+            strips: [],
+        } as unknown as PlayerStyleMeasurement;
+        const evaluation = evaluationOf("autotune", measurement, 2750, play, [], "fide");
+        expect(evaluation.play).toMatchObject({ elo: 2900, ratingSystem: "fide" });
+        expect(evaluation.folds).toBe(true);
+    });
+
+    it("lets the autotune go on past its sweep within the model's range", () => {
+        expect(sweepLimits("dsc-79m")).toEqual({ min: 400, max: 3200, step: 100 });
+        expect(sweepLimits("maia3").step).toBe(100);
+        expect(sweepLimits("maia3-79m").step).toBe(200);
     });
 });
