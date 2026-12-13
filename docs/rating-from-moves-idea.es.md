@@ -89,13 +89,13 @@ de la jugada hecha a 1000, 1300, 1600, 1900, 2200, 2500 y 2800. El máximo de L(
 parábola, es la estimación. Unas 6700 consultas, unos 18 min. Resultados en
 `G:\Ajedrez ssd2\Onyx\Experimentos\I-86 rendimiento\OTB`.
 
-| Método                                            | Error absoluto medio |
-| ------------------------------------------------- | -------------------- |
-| DSC, una partida (15 jugadas)                     | 335 (sesgo +116)     |
-| DSC calibrado con una recta (validación cruzada)  | 270                  |
+| Método                                           | Error absoluto medio |
+| ------------------------------------------------ | -------------------- |
+| DSC, una partida (15 jugadas)                    | 335 (sesgo +116)     |
+| DSC calibrado con una recta (validación cruzada) | 270                  |
 | El rating del rival como estimación              | 260                  |
-| Mitad DSC calibrado, mitad rating del rival       | 222                  |
-| DSC calibrado, 4 u 8 partidas juntas de la banda  | 198                  |
+| Mitad DSC calibrado, mitad rating del rival      | 222                  |
+| DSC calibrado, 4 u 8 partidas juntas de la banda | 198                  |
 
 Estimación conjunta de las 8 partidas de cada banda, frente a la mediana real: 1352 → 1766,
 1504 → 1759, 1748 → 1846, 1916 → 2025, 2076 → 2278, 2266 → 2379, 2476 → 2509, 2644 → 2800 (borde
