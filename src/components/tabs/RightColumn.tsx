@@ -78,6 +78,7 @@ export default function RightColumn({ layoutKey }: { layoutKey: RightColumnLayou
           <div
             key={zone}
             className={`${classes.zone} ${collapsed ? classes.collapsed : ""}`}
+            data-tour={`panel.${zone}`}
             style={{ order: onTop ? 0 : 2, flex: zoneFlex(zone) }}
           >
             <div
@@ -158,7 +159,12 @@ export default function RightColumn({ layoutKey }: { layoutKey: RightColumnLayou
         />
       )}
       {/* Always visible below both zones, whichever is folded or maximized: move navigation. */}
-      <div id={PANEL_FOOTER_ID} className={classes.footer} style={{ order: 3 }} />
+      <div
+        id={PANEL_FOOTER_ID}
+        className={classes.footer}
+        style={{ order: 3 }}
+        data-tour="panel.footer"
+      />
     </div>
   );
 }

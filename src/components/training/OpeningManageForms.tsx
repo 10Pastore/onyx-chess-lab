@@ -1,5 +1,16 @@
-import { Button, Card, Group, Select, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
-import { IconPlus, IconUpload } from "@tabler/icons-react";
+import {
+  Button,
+  Card,
+  Group,
+  SegmentedControl,
+  Select,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import { IconPlus, IconUpload, IconWand } from "@tabler/icons-react";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import type { OpeningImportConfig } from "@/utils/openingTraining";
@@ -47,68 +58,51 @@ export function CreateRepertoireCard({
   }
 
   return (
-    <Card withBorder shadow="sm" style={{ borderColor: "var(--mantine-color-blue-5)", order: 2 }}>
-      <Stack>
-        <Group>
-          <IconPlus size={28} color="var(--mantine-color-blue-6)" />
-          <div>
-            <Text fw={700}>
-              {t(
-                "Training.Copy.Createarepertoirefromscratch.7b3b4fef",
-                "Create a repertoire from scratch",
-              )}
-            </Text>
-            <Text size="sm" c="dimmed">
-              {" "}
-              {t(
-                "OpeningManage.CreateDescription",
-                "Set the repertoire's name and color, then add sections and build their lines on the board.",
-              )}{" "}
-            </Text>
-          </div>
-        </Group>
-        <SimpleGrid cols={{ base: 1, md: 3 }}>
-          <TextInput
-            label={t("Training.Copy.Name.562bb157", "Name")}
-            placeholder={t(
-              "Training.Copy.egMyWhiterepertoire.ba1915a4",
-              "e.g. My White repertoire",
-            )}
-            ref={nameRef}
-            error={nameError}
-            value={name}
-            onChange={(event) => {
-              setName(event.currentTarget.value);
-              if (nameError) setNameError(null);
-            }}
-          />
-          <TextInput
-            label={t("Training.Copy.Description.ee00b96f", "Description")}
-            placeholder={t("Training.Copy.Goalorstyle.59aa131a", "Goal or style")}
-            value={description}
-            onChange={(event) => setDescription(event.currentTarget.value)}
-          />
-          <Select
-            label={t("Training.Copy.Color.6b73191a", "Color")}
-            value={color}
-            data={[
-              { value: "white", label: t("Training.Copy.White.9666a8c0", "White") },
-              { value: "black", label: t("Training.Copy.Black.ead8fe1f", "Black") },
-            ]}
-            onChange={(value) => value && setColor(value as typeof color)}
-          />
-        </SimpleGrid>
-        <Button
-          color="blue"
-          leftSection={<IconPlus size={16} />}
-          loading={busy}
-          onClick={() => void submit()}
-        >
-          {" "}
-          {t("Training.Copy.Createandstartbuilding.c91ef9ae", "Create and start building")}{" "}
-        </Button>
-      </Stack>
-    </Card>
+    <Stack>
+      <Text size="sm" c="dimmed">
+        {t(
+          "OpeningManage.CreateDescription",
+          "Set the repertoire's name and color, then add sections and build their lines on the board.",
+        )}
+      </Text>
+      <SimpleGrid cols={{ base: 1, md: 3 }}>
+        <TextInput
+          label={t("Training.Copy.Name.562bb157", "Name")}
+          placeholder={t("Training.Copy.egMyWhiterepertoire.ba1915a4", "e.g. My White repertoire")}
+          ref={nameRef}
+          error={nameError}
+          value={name}
+          onChange={(event) => {
+            setName(event.currentTarget.value);
+            if (nameError) setNameError(null);
+          }}
+        />
+        <TextInput
+          label={t("Training.Copy.Description.ee00b96f", "Description")}
+          placeholder={t("Training.Copy.Goalorstyle.59aa131a", "Goal or style")}
+          value={description}
+          onChange={(event) => setDescription(event.currentTarget.value)}
+        />
+        <Select
+          label={t("Training.Copy.Color.6b73191a", "Color")}
+          value={color}
+          data={[
+            { value: "white", label: t("Training.Copy.White.9666a8c0", "White") },
+            { value: "black", label: t("Training.Copy.Black.ead8fe1f", "Black") },
+          ]}
+          onChange={(value) => value && setColor(value as typeof color)}
+        />
+      </SimpleGrid>
+      <Button
+        color="blue"
+        leftSection={<IconPlus size={16} />}
+        loading={busy}
+        onClick={() => void submit()}
+      >
+        {" "}
+        {t("Training.Copy.Createandstartbuilding.c91ef9ae", "Create and start building")}{" "}
+      </Button>
+    </Stack>
   );
 }
 
@@ -117,14 +111,12 @@ export function ImportRepertoireCard({
   config,
   onConfigChange,
   onSelectFile,
-  cardRef,
   notice,
 }: {
   busy: boolean;
   config: OpeningImportConfig;
   onConfigChange: (config: OpeningImportConfig) => void;
   onSelectFile: (input: { name: string; description: string }) => void;
-  cardRef?: Ref<HTMLDivElement>;
   notice?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -132,51 +124,94 @@ export function ImportRepertoireCard({
   const [description, setDescription] = useState("");
 
   return (
-    <Card ref={cardRef} withBorder style={{ order: 3 }}>
+    <Stack>
+      <Text size="sm" c="dimmed">
+        {t(
+          "Training.Copy.Reviewthefileandchoose.d26d10d6",
+          "Review the file and choose which branches to practice. A complete editable copy will be created; the original file remains untouched.",
+        )}
+      </Text>
+      {notice}
+      <SimpleGrid cols={{ base: 1, md: 2, lg: 4 }}>
+        <TextInput
+          label={t("Training.Copy.Name.562bb157", "Name")}
+          placeholder={t(
+            "Training.Copy.egFrenchDefenseas.0e31cdee",
+            "e.g. French Defense as Black",
+          )}
+          value={name}
+          onChange={(event) => setName(event.currentTarget.value)}
+        />
+        <TextInput
+          label={t("Training.Copy.Description.ee00b96f", "Description")}
+          placeholder={t("Training.Copy.Goalorsource.c0fc0731", "Goal or source")}
+          value={description}
+          onChange={(event) => setDescription(event.currentTarget.value)}
+        />
+        <OpeningConfigFields config={config} onChange={onConfigChange} compact />
+      </SimpleGrid>
+      <Button
+        color="blue"
+        leftSection={<IconUpload size={16} />}
+        loading={busy}
+        onClick={() => onSelectFile({ name, description })}
+      >
+        {" "}
+        {t("Training.Copy.SelectPGNfile.ab7fed1d", "Select PGN file")}{" "}
+      </Button>
+    </Stack>
+  );
+}
+
+export type NewRepertoireTab = "create" | "import" | "generate";
+
+/** One card for every way to start a repertoire: from scratch, from a PGN or generated. */
+export function NewRepertoireCard({
+  tab,
+  onTabChange,
+  cardRef,
+  createForm,
+  importForm,
+  onGenerate,
+}: {
+  tab: NewRepertoireTab;
+  onTabChange: (tab: NewRepertoireTab) => void;
+  cardRef?: Ref<HTMLDivElement>;
+  createForm: ReactNode;
+  importForm: ReactNode;
+  onGenerate: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Card ref={cardRef} withBorder padding="lg" data-tour="openings-manage.new">
       <Stack>
-        <Group>
-          <IconUpload size={26} color="var(--mantine-color-blue-6)" />
-          <div>
-            <Text fw={600}>
-              {t("Training.Copy.ImportPGNrepertoire.bc0efff0", "Import PGN repertoire")}
-            </Text>
-            <Text size="sm" c="dimmed">
-              {" "}
-              {t(
-                "Training.Copy.Reviewthefileandchoose.d26d10d6",
-                "Review the file and choose which branches to practice. A complete editable copy will be created; the original file remains untouched.",
-              )}{" "}
-            </Text>
-          </div>
+        <Group justify="space-between" wrap="wrap">
+          <Title order={3}>{t("OpeningBrowser.NewRepertoire", "New repertoire")}</Title>
+          <SegmentedControl
+            value={tab}
+            onChange={(value) => onTabChange(value as NewRepertoireTab)}
+            data={[
+              { value: "create", label: t("OpeningManage.New.Create", "Empty") },
+              { value: "import", label: t("OpeningManage.New.Import", "From a PGN") },
+              { value: "generate", label: t("OpeningManage.New.Generate", "Generated") },
+            ]}
+          />
         </Group>
-        {notice}
-        <SimpleGrid cols={{ base: 1, md: 2, lg: 4 }}>
-          <TextInput
-            label={t("Training.Copy.Name.562bb157", "Name")}
-            placeholder={t(
-              "Training.Copy.egFrenchDefenseas.0e31cdee",
-              "e.g. French Defense as Black",
-            )}
-            value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
-          />
-          <TextInput
-            label={t("Training.Copy.Description.ee00b96f", "Description")}
-            placeholder={t("Training.Copy.Goalorsource.c0fc0731", "Goal or source")}
-            value={description}
-            onChange={(event) => setDescription(event.currentTarget.value)}
-          />
-          <OpeningConfigFields config={config} onChange={onConfigChange} compact />
-        </SimpleGrid>
-        <Button
-          color="blue"
-          leftSection={<IconUpload size={16} />}
-          loading={busy}
-          onClick={() => onSelectFile({ name, description })}
-        >
-          {" "}
-          {t("Training.Copy.SelectPGNfile.ab7fed1d", "Select PGN file")}{" "}
-        </Button>
+        {tab === "create" && createForm}
+        {tab === "import" && importForm}
+        {tab === "generate" && (
+          <Stack align="flex-start">
+            <Text size="sm" c="dimmed">
+              {t(
+                "OpeningBrowser.New.GenerateDesc",
+                "Onyx picks your moves from game statistics (Lichess or your databases) and checks each one with the engine.",
+              )}
+            </Text>
+            <Button leftSection={<IconWand size={16} />} onClick={onGenerate}>
+              {t("OpeningManage.New.OpenGenerator", "Open the generator")}
+            </Button>
+          </Stack>
+        )}
       </Stack>
     </Card>
   );

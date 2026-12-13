@@ -24,6 +24,7 @@ import {
   Textarea,
   TextInput,
   Title,
+  Tooltip,
 } from "@mantine/core";
 import { Modal } from "@/components/common/Modal";
 import {
@@ -31,6 +32,7 @@ import {
   IconArrowLeft,
   IconArrowUp,
   IconChartBar,
+  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconDatabase,
@@ -74,6 +76,8 @@ import {
 import AddPuzzle from "../puzzles/AddPuzzle";
 import PuzzleSetBuilder from "./tactics/PuzzleSetBuilder";
 import TacticsProgressCards from "./tactics/TacticsProgressCards";
+import RushFormatMenu from "./tactics/RushFormatMenu";
+import SetRushSession, { type RushFormat } from "./tactics/SetRushSession";
 import TacticsReviewSession from "./tactics/TacticsReviewSession";
 import TacticsReviewList from "./tactics/TacticsReviewList";
 import TacticsCourseImport, { type TacticsCourseScan } from "./tactics/TacticsCourseImport";
@@ -185,6 +189,8 @@ export default function TacticsDashboardV2Page() {
   const [draftRatingMax, setDraftRatingMax] = useState<string | number>("");
   const [deletingSetId, setDeletingSetId] = useState<string | null>(null);
   const [statisticsSetId, setStatisticsSetId] = useState<string | null>(null);
+  /** A fast format (Storm, Streak, Countdown) opened from a set card. */
+  const [rushTarget, setRushTarget] = useState<{ setId: string; format: RushFormat } | null>(null);
 
   const [reviewSetId, setReviewSetId] = useState<string | null>(null);
   const [reviewIndex, setReviewIndex] = useState(0);
@@ -249,6 +255,7 @@ export default function TacticsDashboardV2Page() {
     : null;
   const reviewSet = reviewSetId ? areas.tactics.sets[reviewSetId] : undefined;
   const statisticsSet = statisticsSetId ? areas.tactics.sets[statisticsSetId] : undefined;
+  const rushSet = rushTarget ? areas.tactics.sets[rushTarget.setId] : undefined;
   const reviewTotal = reviewSet
     ? reviewSet.source?.kind === "pgnFile"
       ? reviewSet.source.recordCount
@@ -328,7 +335,7 @@ export default function TacticsDashboardV2Page() {
     await navigate({ to: "/" });
     await createTab({
       tab: {
-        name: trainingT("Training.Copy.Tacticstraining.8816b222", "Tactics training"),
+        name: trainingT("Tactics.PuzzleDb.Trainer", "Puzzle trainer"),
         type: "puzzles",
       },
       setTabs,
@@ -615,7 +622,7 @@ export default function TacticsDashboardV2Page() {
     const lastCycle = set.progress.cycles.at(-1);
     const recent = recentSetStats(areas.tactics, set.id);
     return (
-      <Card key={set.id} withBorder>
+      <Card key={set.id} withBorder data-tour="tactics.set-card">
         <Stack h="100%" justify="space-between">
           <div>
             <Group justify="space-between" align="flex-start" wrap="nowrap">
@@ -693,16 +700,6 @@ export default function TacticsDashboardV2Page() {
                 )}
             </Text>
             <Progress value={progress.percent} color="orange" mt="md" />
-            <Group justify="space-between" mt={4}>
-              <Text size="xs" c="dimmed">
-                {" "}
-                {trainingT("Training.Copy.Progress.1d4a9eeb", "Progress")} {progress.percent}%
-              </Text>
-              <Text size="xs" c="dimmed">
-                {" "}
-                {trainingT("Training.Copy.Next.57d01069", "Next:")} {resume + 1}
-              </Text>
-            </Group>
             <Group gap="xs" mt="sm">
               <Badge size="sm" variant="outline">
                 {set.config.mode === "woodpecker"
@@ -743,66 +740,98 @@ export default function TacticsDashboardV2Page() {
             )}
           </div>
           <Stack gap="xs" mt="md">
-            <Button
-              color="orange"
-              leftSection={<IconPlayerPlay size={16} />}
-              onClick={() => practiceSet(set.id)}
-            >
-              {set.config.mode === "woodpecker" && !set.progress.activeCycle
-                ? set.progress.cycles.length > 0
-                  ? trainingT("Training.Copy.Startcyclev0.4952ee6f", "Start cycle {{v0}}", {
-                      v0: set.progress.cycles.length + 1,
-                    })
-                  : trainingT("Training.Copy.Startcycle1.1f37b857", "Start cycle 1")
-                : progress.attempted > 0
-                  ? trainingT(
-                      "Training.Copy.Continueatpuzzlev0.e476dc9b",
-                      "Continue at puzzle {{v0}}",
-                      { v0: resume + 1 },
-                    )
-                  : trainingT("Training.Copy.Startset.88c407a1", "Start set")}
-            </Button>
-            <Button
-              variant="light"
-              leftSection={<IconChartBar size={16} />}
-              onClick={() => setStatisticsSetId(set.id)}
-            >
-              {trainingT("Training.Tactics.Stats.Button", "Statistics")}
-            </Button>
-            {/* The two buttons share the width; the delete icon keeps only its own size. */}
-            <Group gap="xs" wrap="nowrap">
+            {/* The set's own mode and, next to it, its fast formats: the two ways to play it. */}
+            <Group gap="xs" wrap="nowrap" data-tour="tactics.set-play">
               <Button
-                variant="default"
-                px="sm"
+                color="orange"
                 style={{ flex: 1, minWidth: 0 }}
-                leftSection={<IconEye size={16} />}
-                onClick={() => review(set.id)}
+                leftSection={<IconPlayerPlay size={16} />}
+                onClick={() => practiceSet(set.id)}
               >
-                {" "}
-                {trainingT("Training.Copy.Review.52fadddb", "Review")}{" "}
+                {set.config.mode === "woodpecker" && !set.progress.activeCycle
+                  ? set.progress.cycles.length > 0
+                    ? trainingT("Training.Copy.Startcyclev0.4952ee6f", "Start cycle {{v0}}", {
+                        v0: set.progress.cycles.length + 1,
+                      })
+                    : trainingT("Training.Copy.Startcycle1.1f37b857", "Start cycle 1")
+                  : progress.attempted > 0
+                    ? trainingT(
+                        "Training.Copy.Continueatpuzzlev0.e476dc9b",
+                        "Continue at puzzle {{v0}}",
+                        { v0: resume + 1 },
+                      )
+                    : trainingT("Training.Copy.Startset.88c407a1", "Start set")}
               </Button>
-              <Button
-                variant="default"
-                px="sm"
-                style={{ flex: 1, minWidth: 0 }}
-                leftSection={<IconSettings size={16} />}
-                onClick={() => editSet(set)}
-              >
-                {" "}
-                {trainingT("Training.Copy.Configure.d685ddb9", "Configure")}{" "}
-              </Button>
-              {set.origin === "user" && (
+              {set.config.validationMode !== "engine" && (
+                <RushFormatMenu
+                  setId={set.id}
+                  onPick={(format) => setRushTarget({ setId: set.id, format })}
+                  target={
+                    <Button
+                      variant="light"
+                      color="orange"
+                      px="sm"
+                      // No format icon: the bolt is Storm's, and the button opens all three.
+                      rightSection={<IconChevronDown size={14} />}
+                      style={{ flexShrink: 0 }}
+                    >
+                      {trainingT("Tactics.Rush.Short", "Fast")}
+                    </Button>
+                  }
+                />
+              )}
+            </Group>
+            {/* The set's other actions as icons, so the ways to play it stay the main ones. */}
+            <Group gap={4} wrap="nowrap">
+              <Tooltip label={trainingT("Training.Tactics.Stats.Button", "Statistics")}>
                 <ActionIcon
-                  size={36}
-                  color="red"
-                  variant="subtle"
-                  aria-label={trainingT("Training.Copy.Deletev0.8fd0a297", "Delete {{v0}}", {
+                  variant="default"
+                  size={34}
+                  aria-label={trainingT("Training.Tactics.Stats.Button", "Statistics")}
+                  onClick={() => setStatisticsSetId(set.id)}
+                >
+                  <IconChartBar size={17} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label={trainingT("Tactics.Set.ViewExercises", "View exercises")}>
+                <ActionIcon
+                  variant="default"
+                  size={34}
+                  aria-label={trainingT("Tactics.Set.ViewExercises", "View exercises")}
+                  onClick={() => review(set.id)}
+                >
+                  <IconEye size={17} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label={trainingT("Training.Copy.Configure.d685ddb9", "Configure")}>
+                <ActionIcon
+                  variant="default"
+                  size={34}
+                  aria-label={trainingT("Training.Copy.Configure.d685ddb9", "Configure")}
+                  onClick={() => editSet(set)}
+                >
+                  <IconSettings size={17} />
+                </ActionIcon>
+              </Tooltip>
+              {set.origin === "user" && (
+                <Tooltip
+                  label={trainingT("Training.Copy.Deletev0.8fd0a297", "Delete {{v0}}", {
                     v0: set.name,
                   })}
-                  onClick={() => setDeletingSetId(set.id)}
                 >
-                  <IconTrash size={16} />
-                </ActionIcon>
+                  <ActionIcon
+                    ml="auto"
+                    size={34}
+                    color="red"
+                    variant="subtle"
+                    aria-label={trainingT("Training.Copy.Deletev0.8fd0a297", "Delete {{v0}}", {
+                      v0: set.name,
+                    })}
+                    onClick={() => setDeletingSetId(set.id)}
+                  >
+                    <IconTrash size={17} />
+                  </ActionIcon>
+                </Tooltip>
               )}
             </Group>
           </Stack>
@@ -824,7 +853,7 @@ export default function TacticsDashboardV2Page() {
           >
             <IconArrowLeft size={20} />
           </Button>
-          <div>
+          <div data-tour="tactics.header">
             <Title order={2}>
               {trainingT("Training.Copy.Tacticstraining.8816b222", "Tactics training")}
             </Title>
@@ -836,7 +865,7 @@ export default function TacticsDashboardV2Page() {
             </Text>
           </div>
           <Box ml="auto">
-            <SectionHelp section="tactics" />
+            <SectionHelp section="tactics" tour="tactics" />
           </Box>
         </Group>
 
@@ -846,11 +875,13 @@ export default function TacticsDashboardV2Page() {
           </Alert>
         )}
 
-        <TacticsProgressCards
-          state={tacticsReview}
-          onReview={() => tacticsReview && setReviewSessionItems(dueTacticsReview(tacticsReview))}
-          onAutoAddChange={(autoAdd) => updateTacticsReview((state) => ({ ...state, autoAdd }))}
-        />
+        <div data-tour="tactics.progress">
+          <TacticsProgressCards
+            state={tacticsReview}
+            onReview={() => tacticsReview && setReviewSessionItems(dueTacticsReview(tacticsReview))}
+            onAutoAddChange={(autoAdd) => updateTacticsReview((state) => ({ ...state, autoAdd }))}
+          />
+        </div>
 
         {activeCourse ? (
           <>
@@ -924,7 +955,7 @@ export default function TacticsDashboardV2Page() {
           </>
         ) : (
           <>
-            <>
+            <Stack gap="lg" data-tour="tactics.folders">
               <Group justify="space-between" align="flex-end">
                 <div>
                   <Title order={3}>{trainingT("Tactics.Course.Title", "Folders")}</Title>
@@ -1037,13 +1068,11 @@ export default function TacticsDashboardV2Page() {
                   })}
                 </SimpleGrid>
               )}
-            </>
+            </Stack>
 
             <Group justify="space-between" align="flex-end">
               <div>
-                <Title order={3}>
-                  {trainingT("Training.Copy.Availablesets.d6d3e738", "Available sets")}
-                </Title>
+                <Title order={3}>{trainingT("Tactics.Sets.Title", "Your sets")}</Title>
                 <Text size="sm" c="dimmed">
                   {" "}
                   {trainingT(
@@ -1076,7 +1105,7 @@ export default function TacticsDashboardV2Page() {
           </>
         )}
 
-        <Card withBorder>
+        <Card withBorder data-tour="tactics.puzzle-db">
           <Stack>
             <Group justify="space-between">
               <Group>
@@ -1110,10 +1139,7 @@ export default function TacticsDashboardV2Page() {
                     leftSection={<IconPlayerPlay size={16} />}
                     onClick={openLichessTrainer}
                   >
-                    {trainingT(
-                      "Training.Copy.Opendatabasetrainer.54b0961e",
-                      "Open database trainer",
-                    )}
+                    {trainingT("Tactics.PuzzleDb.Trainer", "Puzzle trainer")}
                   </Button>
                   <Button
                     variant="default"
@@ -1152,7 +1178,7 @@ export default function TacticsDashboardV2Page() {
           </Stack>
         </Card>
 
-        <Card ref={importCardRef} withBorder>
+        <Card ref={importCardRef} withBorder data-tour="tactics.import">
           <Stack>
             <Group>
               <IconUpload size={26} color="var(--mantine-color-orange-6)" />
@@ -1450,6 +1476,16 @@ export default function TacticsDashboardV2Page() {
           });
         }}
       />
+
+      {rushTarget && rushSet && (
+        <SetRushSession
+          opened
+          onClose={() => setRushTarget(null)}
+          setId={rushTarget.setId}
+          set={rushSet}
+          initialFormat={rushTarget.format}
+        />
+      )}
 
       {statisticsSet && (
         <TacticsSetStatisticsModal

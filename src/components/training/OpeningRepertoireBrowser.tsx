@@ -1,4 +1,5 @@
 import {
+  ActionIcon,
   Alert,
   Badge,
   Box,
@@ -17,14 +18,18 @@ import {
 } from "@mantine/core";
 import {
   IconArrowLeft,
-  IconBook2,
+  IconChess,
+  IconChessKing,
   IconChevronDown,
   IconChevronRight,
+  IconDots,
   IconDownload,
   IconEye,
   IconEyeOff,
+  IconFileImport,
+  IconFilePlus,
   IconFileSearch,
-  IconFolder,
+  IconBook2,
   IconInfinity,
   IconPlayerPlay,
   IconPlus,
@@ -33,7 +38,9 @@ import {
   IconRepeat,
   IconSchool,
   IconSettings,
+  IconWand,
 } from "@tabler/icons-react";
+import { INITIAL_FEN } from "chessops/fen";
 import { Link, useLoaderData, useLocation } from "@tanstack/react-router";
 import { useAtom, useAtomValue } from "jotai";
 import { atomWithStorage } from "jotai/utils";
@@ -60,6 +67,7 @@ import OpeningExportModal from "./OpeningExportModal";
 import RepertoireGapsModal from "./RepertoireGapsModal";
 import RepertoireMoveSearchModal from "./RepertoireMoveSearchModal";
 import SectionHelp from "@/components/common/SectionHelp";
+import RepertoireGeneratorModal from "@/components/generator/RepertoireGeneratorModal";
 
 /** Paused lines can be hidden in the section view to shorten long lists; remembered. */
 const hidePausedOpeningLinesAtom = atomWithStorage<boolean>("opening-hide-paused-lines", false);
@@ -111,24 +119,27 @@ function LearnButton({
   busy,
   onClick,
   fullWidth,
+  highlight = false,
 }: {
   summary: OpeningLearningSummary;
   batchSize: number;
   busy: boolean;
   onClick: () => void;
   fullWidth?: boolean;
+  /** The next step to take (see `nextOpeningStep`): the only filled button of its group. */
+  highlight?: boolean;
 }) {
   const { t } = useTranslation();
   const pending = summary.pending.length;
   return (
     <Button
-      variant="light"
+      variant={highlight ? "filled" : "light"}
       color="grape"
       fullWidth={fullWidth}
       leftSection={<IconSchool size={16} />}
       rightSection={
         pending > 0 ? (
-          <Badge size="xs" color="grape" variant="filled">
+          <Badge size="xs" color="grape" variant={highlight ? "white" : "filled"}>
             {Math.min(pending, batchSize)}
           </Badge>
         ) : undefined
@@ -222,7 +233,7 @@ function TrainButton({
     <Button.Group style={fullWidth ? { width: "100%" } : undefined}>
       <Button
         variant={variant}
-        leftSection={variant === "filled" ? <IconPlayerPlay size={16} /> : undefined}
+        leftSection={<IconPlayerPlay size={16} />}
         disabled={disabled}
         loading={busy}
         onClick={onTrain}
@@ -257,29 +268,40 @@ function TrainButton({
   );
 }
 
-function LearnedProgress({
-  summary,
-  size = "xs",
-}: {
-  summary: OpeningLearningSummary;
-  size?: string;
-}) {
+/**
+ * Progress of some lines in one bar: the dark part was practiced at least once, the light part was
+ * learned (shown in "Learn") but not practiced yet; the rest is new.
+ */
+function OpeningProgress({ lines, size = "sm" }: { lines: readonly OpeningLine[]; size?: string }) {
   const { t } = useTranslation();
+  const learning = getOpeningLearningSummary(lines);
+  const practiced = getOpeningCompletion(lines).completed;
+  const share = (count: number) => (learning.total === 0 ? 0 : (count / learning.total) * 100);
   return (
     <Stack gap={4}>
       <Text size="sm" c="dimmed">
-        {t("OpeningLearn.LearnedCount", "{{learned}} of {{total}} lines learned", {
-          learned: summary.learned,
-          total: summary.total,
-        })}
+        {t(
+          "OpeningBrowser.Progress",
+          "{{learned}} of {{total}} lines learned · {{practiced}} already practiced",
+          { learned: learning.learned, total: learning.total, practiced },
+        )}
       </Text>
-      <Progress
-        value={summary.total === 0 ? 0 : (summary.learned / summary.total) * 100}
-        color="grape"
-        size={size}
-      />
+      <Progress.Root size={size}>
+        <Progress.Section value={share(practiced)} color="grape" />
+        <Progress.Section value={share(learning.learned - practiced)} color="grape.3" />
+      </Progress.Root>
     </Stack>
   );
+}
+
+type OpeningStep = "review" | "learn" | "train" | null;
+
+/** What to do next with some lines: review what is due, else learn new lines, else train. */
+function nextOpeningStep(lines: readonly OpeningLine[]): OpeningStep {
+  if (lines.some((line) => isOpeningLineDue(line))) return "review";
+  const learning = getOpeningLearningSummary(lines);
+  if (learning.pending.length > 0) return "learn";
+  return learning.learned > 0 ? "train" : null;
 }
 
 export function OpeningLibraryPage() {
@@ -288,12 +310,25 @@ export function OpeningLibraryPage() {
   const launcher = useOpeningPractice();
   const repertoires = Object.values(areas.openings.repertoires);
   const scrollRef = useOpeningScrollRestoration("library");
+  const { documentDir } = useLoaderData({ from: "/training/openings" });
+  const [generatorOpen, setGeneratorOpen] = useState(false);
 
   return (
     <Container ref={scrollRef} size="xl" py="md">
+      {/* From the starting position (or, through a board, another one); saves a new repertoire. */}
+      <RepertoireGeneratorModal
+        opened={generatorOpen}
+        onClose={() => setGeneratorOpen(false)}
+        startFen={INITIAL_FEN}
+        rootFen={INITIAL_FEN}
+        rootMoves={[]}
+        line={[{ fen: INITIAL_FEN }]}
+        documentDir={documentDir}
+        fromStart
+      />
       <Stack gap="xl">
         <Group justify="space-between" align="flex-start">
-          <Group align="flex-start">
+          <Group align="flex-start" data-tour="openings.header">
             <Button
               component={Link}
               to="/training"
@@ -319,18 +354,54 @@ export function OpeningLibraryPage() {
               to="/training/openings/manage"
               variant="default"
               leftSection={<IconSettings size={16} />}
+              data-tour="openings.manage"
             >
               {t("OpeningBrowser.ManageRepertoires", "Manage repertoires")}
             </Button>
-            <Button
-              component={Link}
-              to="/training/openings/manage"
-              hash="import"
-              leftSection={<IconPlus size={16} />}
-            >
-              {t("OpeningBrowser.NewRepertoireOrImport", "New repertoire or import")}
-            </Button>
-            <SectionHelp section="openings" />
+            <Menu position="bottom-end" withinPortal width={300}>
+              <Menu.Target>
+                <Button
+                  leftSection={<IconPlus size={16} />}
+                  rightSection={<IconChevronDown size={14} />}
+                  data-tour="openings.new"
+                >
+                  {t("OpeningBrowser.NewRepertoire", "New repertoire")}
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item
+                  component={Link}
+                  to="/training/openings/manage"
+                  hash="create"
+                  leftSection={<IconFilePlus size={16} />}
+                >
+                  {t("OpeningBrowser.New.Empty", "Create an empty one")}
+                </Menu.Item>
+                <Menu.Item
+                  component={Link}
+                  to="/training/openings/manage"
+                  hash="import"
+                  leftSection={<IconFileImport size={16} />}
+                >
+                  {t("OpeningBrowser.New.Import", "Import a PGN")}
+                </Menu.Item>
+                <Menu.Item
+                  leftSection={<IconWand size={16} />}
+                  onClick={() => setGeneratorOpen(true)}
+                >
+                  <Text size="sm">
+                    {t("OpeningBrowser.New.Generate", "Generate from statistics")}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {t(
+                      "OpeningBrowser.New.GenerateDesc",
+                      "Onyx picks your moves from game statistics (Lichess or your databases) and checks each one with the engine.",
+                    )}
+                  </Text>
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+            <SectionHelp section="openings" tour="openings" />
           </Group>
         </Group>
 
@@ -358,8 +429,8 @@ export function OpeningLibraryPage() {
                 areas.openings.variants,
                 areas.openings.lines,
               );
-              const completion = getOpeningCompletion(repertoireLines);
               const learning = getOpeningLearningSummary(repertoireLines);
+              const step = nextOpeningStep(repertoireLines);
               return (
                 <Card key={repertoire.id} withBorder padding="lg" shadow="xs">
                   <Group align="stretch" wrap="nowrap">
@@ -374,7 +445,12 @@ export function OpeningLibraryPage() {
                       }
                       visibleFrom="sm"
                     >
-                      <IconBook2 size={48} stroke={1.4} />
+                      {/* The background tells the side; the king, that it is a repertoire. */}
+                      {repertoire.color === "both" ? (
+                        <IconChess size={52} stroke={1.3} />
+                      ) : (
+                        <IconChessKing size={52} stroke={1.3} />
+                      )}
                     </ThemeIcon>
                     <Stack gap="xs" style={{ flex: 1, minWidth: 0 }}>
                       <Group justify="space-between" align="flex-start">
@@ -404,29 +480,25 @@ export function OpeningLibraryPage() {
                         </Badge>
                       </Group>
                       <Text size="sm">
-                        {t(
-                          "OpeningBrowser.LibraryCounts",
-                          "{{completed}} / {{total}} lines practiced · {{sections}} sections",
-                          {
-                            completed: completion.completed,
-                            total: completion.total,
-                            sections: variants.length,
-                          },
-                        )}
+                        {t("OpeningBrowser.SectionCount", "{{count}} sections", {
+                          count: variants.length,
+                        })}
                         {modelGames > 0
                           ? t("OpeningBrowser.ModelGamesSuffix", " · {{count}} model games", {
                               count: modelGames,
                             })
                           : ""}
                       </Text>
-                      <Progress value={completion.percent} color="blue" />
-                      <LearnedProgress summary={learning} />
+                      <div data-tour="openings.progress">
+                        <OpeningProgress lines={repertoireLines} />
+                      </div>
                       <Group justify="flex-end" mt="xs">
                         <Link
                           to="/training/openings/$repertoireId"
                           params={{ repertoireId: repertoire.id }}
                           hash="top"
                           style={{ textDecoration: "none" }}
+                          data-tour="openings.explore"
                         >
                           <Button
                             component="span"
@@ -436,24 +508,28 @@ export function OpeningLibraryPage() {
                             {t("OpeningBrowser.Explore", "Explore")}
                           </Button>
                         </Link>
-                        <LearnButton
-                          summary={learning}
-                          batchSize={openingLearnBatchSize(areas.openings)}
-                          busy={launcher.busy}
-                          onClick={() => void launcher.learnRepertoire(repertoire)}
-                        />
-                        <ReviewButton
-                          lines={repertoireLines}
-                          busy={launcher.busy}
-                          onClick={() => void launcher.reviewRepertoire(repertoire)}
-                        />
-                        <TrainButton
-                          label={t("OpeningBrowser.ContinueTraining", "Continue training")}
-                          disabled={learning.learned === 0}
-                          busy={launcher.busy}
-                          onTrain={() => void launcher.practiceRepertoire(repertoire)}
-                          onContinuous={() => void launcher.continuousRepertoire(repertoire)}
-                        />
+                        <Group gap="sm" data-tour="openings.actions">
+                          <LearnButton
+                            summary={learning}
+                            batchSize={openingLearnBatchSize(areas.openings)}
+                            busy={launcher.busy}
+                            highlight={step === "learn"}
+                            onClick={() => void launcher.learnRepertoire(repertoire)}
+                          />
+                          <ReviewButton
+                            lines={repertoireLines}
+                            busy={launcher.busy}
+                            onClick={() => void launcher.reviewRepertoire(repertoire)}
+                          />
+                          <TrainButton
+                            label={t("OpeningBrowser.ContinueTraining", "Continue training")}
+                            variant={step === "train" ? "filled" : "light"}
+                            disabled={learning.learned === 0}
+                            busy={launcher.busy}
+                            onTrain={() => void launcher.practiceRepertoire(repertoire)}
+                            onContinuous={() => void launcher.continuousRepertoire(repertoire)}
+                          />
+                        </Group>
                       </Group>
                     </Stack>
                   </Group>
@@ -497,8 +573,8 @@ export function OpeningRepertoirePage({ repertoireId }: { repertoireId: string }
     return variant?.contentType === "theory" ? [variant] : [];
   });
   const allLines = getRepertoireLines(repertoire, areas.openings.variants, areas.openings.lines);
-  const completion = getOpeningCompletion(allLines);
   const learning = getOpeningLearningSummary(allLines);
+  const step = nextOpeningStep(allLines);
   const batchSize = openingLearnBatchSize(areas.openings);
 
   return (
@@ -539,106 +615,110 @@ export function OpeningRepertoirePage({ repertoireId }: { repertoireId: string }
             >
               <IconArrowLeft size={20} />
             </Button>
-            <div>
-              <Text size="sm" c="dimmed">
-                {t("OpeningBrowser.Repertoires", "Repertoires")}
-              </Text>
-              <Title order={2}>{repertoire.name}</Title>
-              {repertoire.description && (
-                <Text c="dimmed" mt={4} maw={760}>
-                  {repertoire.description}
+            <Stack gap="sm">
+              <div>
+                <Text size="sm" c="dimmed">
+                  {t("OpeningBrowser.Repertoires", "Repertoires")}
                 </Text>
-              )}
-            </div>
+                <Title order={2}>{repertoire.name}</Title>
+                {repertoire.description && (
+                  <Text c="dimmed" mt={4} maw={760}>
+                    {repertoire.description}
+                  </Text>
+                )}
+              </div>
+              {/* Tools of the whole repertoire, in sight rather than tucked in the progress card. */}
+              <Group gap="xs" data-tour="openings-repertoire.tools">
+                <Tooltip
+                  label={t(
+                    "MoveSearch.ButtonTip",
+                    "Find a move in every section, trained or not, at any point.",
+                  )}
+                >
+                  <Button
+                    variant="default"
+                    leftSection={<IconSearch size={16} />}
+                    onClick={() => setSearchOpen(true)}
+                  >
+                    {t("MoveSearch.Button", "Search a move")}
+                  </Button>
+                </Tooltip>
+                <Tooltip
+                  label={t(
+                    "Gaps.ButtonTip",
+                    "Opponent replies your repertoire does not answer, by how often they come up.",
+                  )}
+                >
+                  <Button
+                    variant="default"
+                    leftSection={<IconRadar size={16} />}
+                    onClick={() => setGapsOpen(true)}
+                  >
+                    {t("Gaps.Button", "Check coverage")}
+                  </Button>
+                </Tooltip>
+              </Group>
+            </Stack>
           </Group>
           <Group>
-            <Button
-              variant="default"
-              leftSection={<IconDownload size={16} />}
-              onClick={() => setExportOpen(true)}
-            >
-              {t("OpeningExport.Export", "Export")}
-            </Button>
-            <Button
-              component={Link}
-              to="/training/openings/manage"
-              variant="default"
-              leftSection={<IconSettings size={16} />}
-            >
-              {t("OpeningBrowser.ManageRepertoires", "Manage repertoires")}
-            </Button>
-            <LearnButton
-              summary={learning}
-              batchSize={batchSize}
-              busy={launcher.busy}
-              onClick={() => void launcher.learnRepertoire(repertoire)}
-            />
-            <ReviewButton
-              lines={allLines}
-              busy={launcher.busy}
-              onClick={() => void launcher.reviewRepertoire(repertoire)}
-            />
-            <TrainButton
-              label={t("OpeningBrowser.TrainRepertoire", "Train repertoire")}
-              disabled={learning.learned === 0}
-              busy={launcher.busy}
-              onTrain={() => void launcher.practiceRepertoire(repertoire)}
-              onContinuous={() => void launcher.continuousRepertoire(repertoire)}
-            />
-            <SectionHelp section="openings" />
+            <Group gap="sm" data-tour="openings-repertoire.actions">
+              <LearnButton
+                summary={learning}
+                batchSize={batchSize}
+                busy={launcher.busy}
+                highlight={step === "learn"}
+                onClick={() => void launcher.learnRepertoire(repertoire)}
+              />
+              <ReviewButton
+                lines={allLines}
+                busy={launcher.busy}
+                onClick={() => void launcher.reviewRepertoire(repertoire)}
+              />
+              <TrainButton
+                label={t("OpeningBrowser.TrainRepertoire", "Train repertoire")}
+                variant={step === "train" ? "filled" : "light"}
+                disabled={learning.learned === 0}
+                busy={launcher.busy}
+                onTrain={() => void launcher.practiceRepertoire(repertoire)}
+                onContinuous={() => void launcher.continuousRepertoire(repertoire)}
+              />
+            </Group>
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <ActionIcon
+                  variant="default"
+                  size={36}
+                  aria-label={t("OpeningBrowser.MoreActions", "More actions")}
+                  data-tour="openings-repertoire.more"
+                >
+                  <IconDots size={18} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item
+                  leftSection={<IconDownload size={16} />}
+                  onClick={() => setExportOpen(true)}
+                >
+                  {t("OpeningExport.Export", "Export")}
+                </Menu.Item>
+                <Menu.Item
+                  component={Link}
+                  to="/training/openings/manage"
+                  leftSection={<IconSettings size={16} />}
+                >
+                  {t("OpeningBrowser.ManageRepertoires", "Manage repertoires")}
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+            <SectionHelp section="openings" tour="openings-repertoire" />
           </Group>
         </Group>
-
-        <Card withBorder padding="lg">
-          <Group justify="space-between">
-            <Text fw={600}>{t("OpeningBrowser.RepertoireProgress", "Repertoire progress")}</Text>
-            <Group gap="md">
-              <Text size="sm" c="dimmed">
-                {t("OpeningBrowser.LinesPracticed", "{{completed}} of {{total}} lines practiced", {
-                  completed: completion.completed,
-                  total: completion.total,
-                })}
-              </Text>
-              <Tooltip
-                label={t(
-                  "MoveSearch.ButtonTip",
-                  "Find a move in every section, trained or not, at any point.",
-                )}
-              >
-                <Button
-                  size="xs"
-                  variant="light"
-                  color="gray"
-                  leftSection={<IconSearch size={14} />}
-                  onClick={() => setSearchOpen(true)}
-                >
-                  {t("MoveSearch.Button", "Search a move")}
-                </Button>
-              </Tooltip>
-              <Tooltip
-                label={t(
-                  "Gaps.ButtonTip",
-                  "Opponent replies your repertoire does not answer, by how often they come up.",
-                )}
-              >
-                <Button
-                  size="xs"
-                  variant="light"
-                  color="gray"
-                  leftSection={<IconRadar size={14} />}
-                  onClick={() => setGapsOpen(true)}
-                >
-                  {t("Gaps.Button", "Check coverage")}
-                </Button>
-              </Tooltip>
-            </Group>
-          </Group>
-          <Progress value={completion.percent} color="blue" size="lg" mt="sm" />
-          <Box mt="md">
-            <LearnedProgress summary={learning} size="lg" />
-          </Box>
+        <Card withBorder padding="lg" data-tour="openings-repertoire.progress">
+          <Text fw={600} mb="sm">
+            {t("OpeningBrowser.RepertoireProgress", "Repertoire progress")}
+          </Text>
+          <OpeningProgress lines={allLines} size="lg" />
         </Card>
-
         <div>
           <Title order={3}>{t("OpeningBrowser.Sections", "Sections")}</Title>
           <Text size="sm" c="dimmed" mt={3}>
@@ -657,44 +737,35 @@ export function OpeningRepertoirePage({ repertoireId }: { repertoireId: string }
           <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
             {variants.map((variant) => {
               const lines = getVariantLines(variant, areas.openings.lines);
-              const variantCompletion = getOpeningCompletion(lines);
               const variantLearning = getOpeningLearningSummary(lines);
+              const variantStep = nextOpeningStep(lines);
               return (
-                <Card key={variant.id} withBorder padding="lg" mih={230}>
+                <Card
+                  key={variant.id}
+                  withBorder
+                  padding="lg"
+                  mih={200}
+                  data-tour="openings-repertoire.section"
+                >
                   <Stack h="100%" justify="space-between">
                     <div>
-                      <Group justify="space-between" align="flex-start" wrap="nowrap">
-                        <ThemeIcon variant="light" size="lg">
-                          <IconFolder size={20} />
-                        </ThemeIcon>
-                        <Badge variant="light">
-                          {variantCompletion.completed}/{variantCompletion.total}
-                        </Badge>
-                      </Group>
                       <Link
                         to="/training/openings/$repertoireId/$variantId"
                         params={{ repertoireId, variantId: variant.id }}
                         hash="top"
                         style={{ textDecoration: "none", overflowWrap: "anywhere" }}
                       >
-                        <Text
-                          component="span"
-                          fw={700}
-                          size="lg"
-                          mt="md"
-                          c="var(--mantine-color-text)"
-                        >
+                        <Text component="span" fw={700} size="lg" c="var(--mantine-color-text)">
                           {variant.name}
                         </Text>
                       </Link>
                       <Text size="sm" c="dimmed" mt={6}>
                         {t("OpeningBrowser.SectionLineCount", "{{count}} training lines", {
-                          count: variantCompletion.total,
+                          count: variantLearning.total,
                         })}
                       </Text>
-                      <Progress value={variantCompletion.percent} mt="sm" />
                       <Box mt="sm">
-                        <LearnedProgress summary={variantLearning} />
+                        <OpeningProgress lines={lines} />
                       </Box>
                     </div>
                     {/* Two columns: four buttons in one row cut their labels to a few letters. */}
@@ -713,6 +784,7 @@ export function OpeningRepertoirePage({ repertoireId }: { repertoireId: string }
                         summary={variantLearning}
                         batchSize={batchSize}
                         busy={launcher.busy}
+                        highlight={variantStep === "learn"}
                         onClick={() => void launcher.learnVariant(repertoire, variant)}
                         fullWidth
                       />
@@ -723,7 +795,7 @@ export function OpeningRepertoirePage({ repertoireId }: { repertoireId: string }
                         fullWidth
                       />
                       <TrainButton
-                        variant="light"
+                        variant={variantStep === "train" ? "filled" : "light"}
                         fullWidth
                         label={t("OpeningBrowser.Train", "Train")}
                         disabled={variantLearning.learned === 0}

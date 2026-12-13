@@ -2,6 +2,7 @@ import { ActionIcon, Box, Group, Stack, Tabs, Title } from "@mantine/core";
 import { IconArrowBackUp, IconChess, IconTrophy, IconUser } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import SectionHelp from "@/components/common/SectionHelp";
 import GameTable from "@/components/databases/GameTable";
 import PlayerTable from "@/components/databases/PlayerTable";
 import {
@@ -32,6 +33,9 @@ function DatabaseView() {
                 </ActionIcon>
               </Link>
               <Title>{databaseTitle}</Title>
+              <Box ml="auto">
+                <SectionHelp tour="database" />
+              </Box>
             </Group>
             <Tabs
               value={mode}
@@ -45,7 +49,7 @@ function DatabaseView() {
                 flexDirection: "column",
               }}
             >
-              <Tabs.List>
+              <Tabs.List data-tour="database.tabs">
                 <Tabs.Tab leftSection={<IconChess size="1rem" />} value="games">
                   {t("Common.Games")}
                 </Tabs.Tab>

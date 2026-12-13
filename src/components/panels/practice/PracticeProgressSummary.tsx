@@ -31,13 +31,15 @@ export default function PracticeProgressSummary({
           </Text>
         </Group>
         <Progress.Root size="sm">
-          <Tooltip label={`${t("Board.Practice.Practiced")}: ${stats.practiced}`}>
+          <Tooltip
+            label={`${t("Board.Practice.Summary.Practiced", "Practiced")}: ${stats.practiced}`}
+          >
             <Progress.Section value={(stats.practiced / stats.total) * 100} color="blue" />
           </Tooltip>
-          <Tooltip label={`${t("Board.Practice.Due")}: ${stats.due}`}>
+          <Tooltip label={`${t("Board.Practice.Summary.Due", "Due for review")}: ${stats.due}`}>
             <Progress.Section value={(stats.due / stats.total) * 100} color="yellow" />
           </Tooltip>
-          <Tooltip label={`${t("Board.Practice.Unseen")}: ${stats.unseen}`}>
+          <Tooltip label={`${t("Board.Practice.Summary.Unseen", "New")}: ${stats.unseen}`}>
             <Progress.Section value={(stats.unseen / stats.total) * 100} color="gray" />
           </Tooltip>
         </Progress.Root>
@@ -45,7 +47,7 @@ export default function PracticeProgressSummary({
           {" "}
           {t(
             "Training.Copy.PracticedscheduledforlaterDue.36e80822",
-            "Practiced: scheduled for later · Due: ready now · Unseen: not attempted yet.",
+            "Practiced: scheduled for later · Due for review: ready now · New: not tried yet.",
           )}{" "}
         </Text>
       </Stack>
@@ -53,7 +55,7 @@ export default function PracticeProgressSummary({
       <SimpleGrid cols={3} spacing="xs">
         <Paper p="xs" withBorder radius="sm">
           <Text fz={10} tt="uppercase" c="dimmed" fw={600}>
-            {t("Board.Practice.Practiced")}
+            {t("Board.Practice.Summary.Practiced", "Practiced")}
           </Text>
           <Text fz="lg" fw={700} c="blue">
             {stats.practiced}
@@ -61,7 +63,7 @@ export default function PracticeProgressSummary({
         </Paper>
         <Paper p="xs" withBorder radius="sm">
           <Text fz={10} tt="uppercase" c="dimmed" fw={600}>
-            {t("Board.Practice.Due")}
+            {t("Board.Practice.Summary.Due", "Due for review")}
           </Text>
           <Text fz="lg" fw={700} c="yellow">
             {stats.due}
@@ -69,7 +71,7 @@ export default function PracticeProgressSummary({
         </Paper>
         <Paper p="xs" withBorder radius="sm">
           <Text fz={10} tt="uppercase" c="dimmed" fw={600}>
-            {t("Board.Practice.Unseen")}
+            {t("Board.Practice.Summary.Unseen", "New")}
           </Text>
           <Text fz="lg" fw={700} c="dimmed">
             {stats.unseen}

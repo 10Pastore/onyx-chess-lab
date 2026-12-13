@@ -128,7 +128,7 @@ function ReportModal({
           );
         } else if (analysis.error !== "Analysis cancelled") {
           notifications.show({
-            title: t("Board.Analysis.ReportFailed", "Could not generate the report"),
+            title: t("Board.Analysis.ReportFailed", "Could not review the game"),
             message: analysis.error,
             color: "red",
           });
@@ -136,7 +136,7 @@ function ReportModal({
       })
       .catch((error) => {
         notifications.show({
-          title: t("Board.Analysis.ReportFailed", "Could not generate the report"),
+          title: t("Board.Analysis.ReportFailed", "Could not review the game"),
           message: error instanceof Error ? error.message : String(error),
           color: "red",
         });
@@ -265,7 +265,7 @@ function ReportModal({
             label={t("Board.Analysis.CloudOpenings", "Opening from the Lichess cloud")}
             description={t(
               "Board.Analysis.CloudOpenings.Desc",
-              "Takes the evaluations of the first moves from the Lichess cloud, much deeper than the report, when it has them. Sends those positions to Lichess.",
+              "Takes the evaluations of the first moves from the Lichess cloud, much deeper than the review, when it has them. Sends those positions to Lichess.",
             )}
             {...form.getInputProps("cloudOpenings", { type: "checkbox" })}
           />

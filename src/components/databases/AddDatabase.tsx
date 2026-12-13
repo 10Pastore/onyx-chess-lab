@@ -174,8 +174,8 @@ function AddDatabase({
     >
       <Tabs defaultValue="web">
         <Tabs.List>
-          <Tabs.Tab value="web">{t("Databases.Add.Web")}</Tabs.Tab>
-          <Tabs.Tab value="local">{t("Common.Local")}</Tabs.Tab>
+          <Tabs.Tab value="web">{t("Databases.Add.Download", "Download")}</Tabs.Tab>
+          <Tabs.Tab value="local">{t("Databases.Add.FromPgn", "From a PGN")}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="web" pt="xs">
           {isLoading && (

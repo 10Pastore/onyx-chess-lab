@@ -17,7 +17,7 @@ import {
   IconEyeOff,
   IconPlus,
   IconSettings,
-  IconTargetArrow,
+  IconSword,
 } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
 import { parseUci } from "chessops";
@@ -184,6 +184,7 @@ function EngineStrip({ wide = false }: { wide?: boolean }) {
   return (
     <div
       className={`${classes.strip} ${collapsed ? classes.collapsed : ""} ${wide ? classes.wide : ""}`}
+      data-tour="board.engine"
     >
       {loaded.length === 0 ? (
         <div className={classes.header}>
@@ -412,16 +413,16 @@ const EngineSection = memo(function EngineSection({
                     aria-label={t("EngineStrip.Settings", "Engine settings")}
                   >
                     <IconSettings size={14} className={classes.chipsIcon} />
-                    <Badge size="xs" variant="light" color="gray" tt="none">
+                    <Badge size={wide ? "sm" : "xs"} variant="light" color="gray" tt="none">
                       {t("EngineStrip.Lines", "{{count}} lines", { count: lines })}
                     </Badge>
                     {engine.type === "local" && threads !== undefined && (
-                      <Badge size="xs" variant="light" color="gray" tt="none">
+                      <Badge size={wide ? "sm" : "xs"} variant="light" color="gray" tt="none">
                         {t("EngineStrip.Cores", "{{count}} cores", { count: Number(threads) })}
                       </Badge>
                     )}
                     {engine.type === "local" && hash !== undefined && (
-                      <Badge size="xs" variant="light" color="gray" tt="none">
+                      <Badge size={wide ? "sm" : "xs"} variant="light" color="gray" tt="none">
                         {t("EngineStrip.Hash", "{{count}} MB", { count: Number(hash) })}
                       </Badge>
                     )}
@@ -467,7 +468,7 @@ const EngineSection = memo(function EngineSection({
               color={threat ? "red" : "gray"}
               onClick={() => setThreat(!threat)}
             >
-              <IconTargetArrow size={15} />
+              <IconSword size={15} />
             </ActionIcon>
           </Tooltip>
         )}

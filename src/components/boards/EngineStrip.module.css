@@ -217,3 +217,20 @@
 .wide .score {
   font-size: 13px;
 }
+
+/* In the Engines view there is room: the engine name, its settings and the off engines grow. */
+.wide .engineButton {
+  font-size: var(--mantine-font-size-sm);
+  padding: 2px 8px;
+}
+
+.wide .chips {
+  padding: 3px 8px 3px 6px;
+}
+
+.wide .pill {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 13px;
+  font-size: var(--mantine-font-size-sm);
+}

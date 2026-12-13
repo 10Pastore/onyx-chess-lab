@@ -1,12 +1,14 @@
-import { ActionIcon, Menu, Stack, Tooltip } from "@mantine/core";
+import { ActionIcon, Menu, Stack, Text, Tooltip } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import {
   IconArrowBack,
   IconCamera,
+  IconCopy,
   IconDeviceFloppy,
   IconEdit,
   IconEditOff,
   IconEraser,
+  IconFileExport,
   IconFlask,
   IconPlayerPlay,
   IconZoomCheck,
@@ -213,7 +215,7 @@ function BoardControls({
   };
 
   return (
-    <Stack gap={4} align="center">
+    <Stack gap={4} align="center" data-tour="board.actions">
       {addition && (
         <RepertoireAdditionModal
           tree={addition.tree}
@@ -249,11 +251,58 @@ function BoardControls({
           onClose={() => setPositionActions(null)}
         />
       )}
-      <Menu position="right-start" withinPortal>
-        <Menu.Target>
-          <ActionIcon aria-label={t("Pgn.Actions", "PGN and repertoire actions")}>
-            <IconDots size="1.2rem" />
+      {/* The three actions used most stay in sight; the rest sit, with their names, in "⋯". */}
+      {saveFile && (
+        <Tooltip position="right" label={t("Board.Action.SavePGN", { key: keyMap.SAVE_FILE.keys })}>
+          <ActionIcon
+            onClick={() => saveFile()}
+            variant={
+              dirty && !autoSaveApplies(currentTab, autoSave, documentDir)
+                ? "default"
+                : "transparent"
+            }
+          >
+            <IconDeviceFloppy size="1.2rem" />
           </ActionIcon>
+        </Tooltip>
+      )}
+      {(!disableVariations || allowEditing) && (
+        <Tooltip position="right" label={t("Board.Action.EditPosition")}>
+          <ActionIcon onClick={() => toggleEditingMode()}>
+            {editingMode ? <IconEditOff size="1.2rem" /> : <IconEdit size="1.2rem" />}
+          </ActionIcon>
+        </Tooltip>
+      )}
+      <Tooltip
+        position="right"
+        label={t(
+          currentTab?.type === "analysis"
+            ? "Board.Action.PlayFromHere"
+            : "Board.Action.AnalyzeGame",
+        )}
+      >
+        <ActionIcon onClick={changeTabType}>
+          {currentTab?.type === "analysis" ? (
+            <IconPlayerPlay size="1.2rem" />
+          ) : (
+            <IconZoomCheck size="1.2rem" />
+          )}
+        </ActionIcon>
+      </Tooltip>
+      {canTakeBack && onTakeBack && (
+        <Tooltip label={t("Board.Action.TakeBack", "Take back")} position="right">
+          <ActionIcon onClick={() => onTakeBack()}>
+            <IconArrowBack />
+          </ActionIcon>
+        </Tooltip>
+      )}
+      <Menu position="right-end" withinPortal width={290}>
+        <Menu.Target>
+          <Tooltip position="right" label={t("Board.Action.More", "More actions")}>
+            <ActionIcon aria-label={t("Board.Action.More", "More actions")}>
+              <IconDots size="1.2rem" />
+            </ActionIcon>
+          </Tooltip>
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Label>
@@ -265,13 +314,21 @@ function BoardControls({
                   ? t("Studies.StoredChapter", "Study chapter")
                   : t("Pgn.Unsaved", "Not saved to a file")}
           </Menu.Label>
-          <Menu.Item onClick={() => void savePgn("save")}>
-            {t("Pgn.Save", "Save current game")}
-          </Menu.Item>
-          <Menu.Item onClick={() => void savePgn("saveAs")}>
+          {!saveFile && (
+            <Menu.Item
+              leftSection={<IconDeviceFloppy size={16} />}
+              onClick={() => void savePgn("save")}
+            >
+              {t("Pgn.Save", "Save current game")}
+            </Menu.Item>
+          )}
+          <Menu.Item
+            leftSection={<IconFileExport size={16} />}
+            onClick={() => void savePgn("saveAs")}
+          >
             {t("Pgn.SaveAs", "Save as new PGN")}
           </Menu.Item>
-          <Menu.Item onClick={() => void savePgn("export")}>
+          <Menu.Item leftSection={<IconCopy size={16} />} onClick={() => void savePgn("export")}>
             {t("Pgn.ExportCopy", "Export PGN copy")}
           </Menu.Item>
           <Menu.Label>
@@ -281,6 +338,7 @@ function BoardControls({
             )}
           </Menu.Label>
           <Menu.Divider />
+          <Menu.Label>{t("Board.Menu.Position", "This position")}</Menu.Label>
           <Menu.Item
             leftSection={<IconTarget size={16} />}
             onClick={() => {
@@ -311,6 +369,29 @@ function BoardControls({
           >
             {t("Generator.MenuSurprises", "Find surprises in this line")}
           </Menu.Item>
+          {onGenerateModelGame && (
+            <Menu.Item leftSection={<IconFlask size={16} />} onClick={onGenerateModelGame}>
+              {t("ModelGame.FromPosition", "Generate model game from this position")}
+            </Menu.Item>
+          )}
+          <Menu.Item leftSection={<IconCamera size={16} />} onClick={() => void takeSnapshot()}>
+            {t("Board.Action.TakeSnapshot")}
+          </Menu.Item>
+          {!eraseDrawablesOnClick && (
+            <Menu.Item
+              leftSection={<IconEraser size={16} />}
+              rightSection={
+                <Text size="xs" c="dimmed">
+                  {keyMap.CLEAR_SHAPES.keys}
+                </Text>
+              }
+              onClick={() => clearShapes()}
+            >
+              {t("Board.Action.ClearDrawings")}
+            </Menu.Item>
+          )}
+          <Menu.Divider />
+          <Menu.Label>{t("Board.Menu.AddTo", "Add to")}</Menu.Label>
           <Menu.Item
             leftSection={<IconNotebook size={16} />}
             onClick={() => {
@@ -370,73 +451,6 @@ function BoardControls({
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>
-      <Tooltip position="right" label={t("Board.Action.TakeSnapshot")}>
-        <ActionIcon onClick={() => takeSnapshot()}>
-          <IconCamera size="1.2rem" />
-        </ActionIcon>
-      </Tooltip>
-      {canTakeBack && onTakeBack && (
-        <Tooltip label="Take Back" position="right">
-          <ActionIcon onClick={() => onTakeBack()}>
-            <IconArrowBack />
-          </ActionIcon>
-        </Tooltip>
-      )}
-      <Tooltip
-        position="right"
-        label={t(
-          currentTab?.type === "analysis"
-            ? "Board.Action.PlayFromHere"
-            : "Board.Action.AnalyzeGame",
-        )}
-      >
-        <ActionIcon onClick={changeTabType}>
-          {currentTab?.type === "analysis" ? (
-            <IconPlayerPlay size="1.2rem" />
-          ) : (
-            <IconZoomCheck size="1.2rem" />
-          )}
-        </ActionIcon>
-      </Tooltip>
-      {onGenerateModelGame && (
-        <Tooltip
-          position="right"
-          label={t("ModelGame.FromPosition", "Generate model game from this position")}
-        >
-          <ActionIcon onClick={onGenerateModelGame}>
-            <IconFlask size="1.2rem" />
-          </ActionIcon>
-        </Tooltip>
-      )}
-      {!eraseDrawablesOnClick && (
-        <Tooltip position="right" label={t("Board.Action.ClearDrawings")}>
-          <ActionIcon onClick={() => clearShapes()}>
-            <IconEraser size="1.2rem" />
-          </ActionIcon>
-        </Tooltip>
-      )}
-      {(!disableVariations || allowEditing) && (
-        <Tooltip position="right" label={t("Board.Action.EditPosition")}>
-          <ActionIcon onClick={() => toggleEditingMode()}>
-            {editingMode ? <IconEditOff size="1.2rem" /> : <IconEdit size="1.2rem" />}
-          </ActionIcon>
-        </Tooltip>
-      )}
-
-      {saveFile && (
-        <Tooltip position="right" label={t("Board.Action.SavePGN", { key: keyMap.SAVE_FILE.keys })}>
-          <ActionIcon
-            onClick={() => saveFile()}
-            variant={
-              dirty && !autoSaveApplies(currentTab, autoSave, documentDir)
-                ? "default"
-                : "transparent"
-            }
-          >
-            <IconDeviceFloppy size="1.2rem" />
-          </ActionIcon>
-        </Tooltip>
-      )}
     </Stack>
   );
 }

@@ -130,6 +130,7 @@ export default function TrainingTab({
           {sections.map((item) => (
             <NavLink
               key={item.value}
+              data-tour={`player-training.${item.value}`}
               active={section === item.value}
               label={item.label}
               leftSection={item.icon}

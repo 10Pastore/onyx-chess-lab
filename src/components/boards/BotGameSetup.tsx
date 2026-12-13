@@ -164,9 +164,18 @@ export function ClockPresets({
   );
 }
 
-function Section({ label, children }: { label: string; children: ReactNode }) {
+function Section({
+  label,
+  tour,
+  children,
+}: {
+  label: string;
+  /** Anchor of the game's guided tour. */
+  tour?: string;
+  children: ReactNode;
+}) {
   return (
-    <Stack gap={6}>
+    <Stack gap={6} data-tour={tour}>
       <Text size="xs" fw={700} tt="uppercase" c="dimmed">
         {label}
       </Text>
@@ -230,7 +239,7 @@ export default function BotGameSetup({
           <Text fw={700} size="lg">
             {t("HumanBots.Setup.Title", "Game against a bot")}
           </Text>
-          <Button size="compact-xs" variant="subtle" color="gray" onClick={onManualSetup}>
+          <Button size="compact-xs" variant="default" onClick={onManualSetup}>
             {t("HumanBots.Setup.Manual", "Set up players manually")}
           </Button>
         </Group>
@@ -244,7 +253,7 @@ export default function BotGameSetup({
           </MaiaRequiredAlert>
         )}
 
-        <Section label={t("HumanBots.Setup.Opponent", "Opponent")}>
+        <Section label={t("HumanBots.Setup.Opponent", "Opponent")} tour="play.opponent">
           <BotSummaryCard
             profile={profile}
             clock={bot.timeControl}
@@ -260,11 +269,11 @@ export default function BotGameSetup({
           />
         </Section>
 
-        <Section label={t("HumanBots.Setup.Clock", "Time control")}>
+        <Section label={t("HumanBots.Setup.Clock", "Time control")} tour="play.clock">
           <ClockPresets clock={bot.timeControl} onChange={setClock} />
         </Section>
 
-        <Section label={t("HumanBots.Guided.Section", "Help")}>
+        <Section label={t("HumanBots.Guided.Section", "Help")} tour="play.help">
           <SegmentedControl
             fullWidth
             value={guidedLevel}
@@ -290,9 +299,11 @@ export default function BotGameSetup({
           )}
         </Section>
 
-        <Section label={t("HumanBots.Rated.Title", "Game type")}>{ratedSelector}</Section>
+        <Section label={t("HumanBots.Rated.Title", "Game type")} tour="play.rated">
+          {ratedSelector}
+        </Section>
 
-        <Section label={t("HumanBots.Setup.Color", "You play")}>
+        <Section label={t("HumanBots.Setup.Color", "You play")} tour="play.color">
           <SegmentedControl
             fullWidth
             value={userColor}

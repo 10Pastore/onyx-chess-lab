@@ -5,9 +5,11 @@ import {
   Button,
   Center,
   Chip,
+  Divider,
   Group,
   Loader,
   Menu,
+  Popover,
   ScrollArea,
   SegmentedControl,
   Select,
@@ -24,16 +26,20 @@ import {
   IconChartBar,
   IconBarbell,
   IconChess,
+  IconChevronDown,
   IconCloudDownload,
   IconCpu,
   IconDots,
   IconEdit,
+  IconFilter,
   IconId,
   IconList,
   IconSitemap,
   IconTrash,
   IconUsers,
 } from "@tabler/icons-react";
+import SectionHelp from "@/components/common/SectionHelp";
+import type { TourId } from "@/state/hints";
 import { confirmDialog } from "@/utils/confirmDialog";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -100,6 +106,13 @@ type CardActions = {
  * The player card (I-02): the same view for the user, a rival or a student. Summary, games,
  * openings and rivals come from the games without an engine; Analysis is Player Analysis.
  */
+/** The tour of the card tabs that are tools of their own. */
+const TAB_TOURS: Partial<Record<PlayerCardTab, TourId>> = {
+  analysis: "player-analysis",
+  preparation: "player-preparation",
+  training: "player-training",
+};
+
 export default function PlayerCardView({
   card,
   returnPath,
@@ -296,7 +309,7 @@ export default function PlayerCardView({
           />
         )}
 
-        <Group justify="space-between" align="flex-start" wrap="nowrap">
+        <Group justify="space-between" align="flex-start" wrap="nowrap" data-tour="players.card">
           <Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>
             <Avatar size={56} radius="xl" color={KIND_COLORS[card.kind]} variant="light">
               {initials(card.name)}
@@ -428,7 +441,7 @@ export default function PlayerCardView({
           style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}
         >
           <Group justify="space-between" wrap="nowrap" gap="sm">
-            <Tabs.List style={{ flexWrap: "nowrap" }}>
+            <Tabs.List style={{ flexWrap: "nowrap" }} data-tour="players.tabs">
               <Tabs.Tab value="summary" leftSection={<IconAlignBoxLeftMiddle size={16} />}>
                 {t("Players.Tab.Summary", "Summary")}
               </Tabs.Tab>
@@ -441,6 +454,8 @@ export default function PlayerCardView({
               <Tabs.Tab value="rivals" leftSection={<IconUsers size={16} />}>
                 {t("Players.Tab.Rivals", "Rivals")}
               </Tabs.Tab>
+              {/* Getting to know the player before, tools after. */}
+              <Divider orientation="vertical" mx={6} my={8} />
               <Tabs.Tab value="analysis" leftSection={<IconCpu size={16} />}>
                 {t("Players.Tab.Analysis", "Analysis")}
               </Tabs.Tab>
@@ -478,6 +493,10 @@ export default function PlayerCardView({
                   ]}
                 />
               </Tooltip>
+            )}
+            {/* Analysis, Preparation and Training have a tour of their own. */}
+            {TAB_TOURS[tab] && (
+              <SectionHelp tour={TAB_TOURS[tab]} size="sm" inviteAfter="players" />
             )}
           </Group>
 
@@ -634,6 +653,10 @@ export default function PlayerCardView({
   );
 }
 
+/**
+ * The games every tab but Analysis looks at, behind one button that says what is chosen (time
+ * controls, period, colour, last games); the controls open below it.
+ */
 function FilterBar({
   filters,
   setFilters,
@@ -648,77 +671,170 @@ function FilterBar({
   total: number;
 }) {
   const { t } = useTranslation();
+  const periods: Record<ProfileFilters["period"], string> = {
+    all: t("Players.Filter.AllTime", "All time"),
+    "12m": t("Players.Filter.Year", "12 months"),
+    "3m": t("Players.Filter.Quarter", "3 months"),
+    "1m": t("Players.Filter.Month", "1 month"),
+  };
+  const colors: Record<ProfileFilters["color"], string> = {
+    any: t("Players.Filter.BothColors", "Both colors"),
+    white: t("Fen.White", "White"),
+    black: t("Fen.Black", "Black"),
+  };
+  const active =
+    filters.timeControls.length > 0 ||
+    filters.period !== "all" ||
+    filters.color !== "any" ||
+    Boolean(filters.last);
+  const summary = active
+    ? [
+        filters.timeControls.length > 2
+          ? t("Players.Filter.TimeControlsCount", "{{count}} time controls", {
+              count: filters.timeControls.length,
+            })
+          : filters.timeControls.map((value) => timeControlLabel(value, t)).join(", "),
+        filters.period !== "all" && periods[filters.period],
+        filters.color !== "any" && colors[filters.color],
+        filters.last && t("Players.Filter.Last", "Last {{count}}", { count: filters.last }),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : t("Players.Filter.AllGamesShort", "All games");
   return (
-    <Group gap="sm" py="sm" wrap="wrap">
-      {/* Several time controls at once (blitz and rapid…); "all" clears the choice. */}
-      <Chip.Group
-        multiple
-        value={filters.timeControls.length === 0 ? ["all"] : filters.timeControls}
-        onChange={(values) => {
-          const added = values.find(
-            (value) =>
-              !(filters.timeControls.length === 0 ? ["all"] : filters.timeControls).includes(
-                value as never,
-              ),
-          );
-          const next = added === "all" ? [] : values.filter((value) => value !== "all");
-          setFilters({ ...filters, timeControls: next as ProfileFilters["timeControls"] });
-        }}
-      >
-        <Group gap={6}>
-          <Chip value="all" size="xs" variant="light">
-            {t("Players.Filter.AllTimeControls", "All time controls")}
-          </Chip>
-          {timeControls.slice(0, 6).map(({ value, count }) => (
-            <Chip key={value} value={value} size="xs" variant="light">
-              {`${timeControlLabel(value, t)} · ${count}`}
-            </Chip>
-          ))}
-        </Group>
-      </Chip.Group>
-      <SegmentedControl
-        size="xs"
-        value={filters.period}
-        onChange={(value) => setFilters({ ...filters, period: value as ProfileFilters["period"] })}
-        data={[
-          { value: "all", label: t("Players.Filter.AllTime", "All time") },
-          { value: "12m", label: t("Players.Filter.Year", "12 months") },
-          { value: "3m", label: t("Players.Filter.Quarter", "3 months") },
-          { value: "1m", label: t("Players.Filter.Month", "1 month") },
-        ]}
-      />
-      <SegmentedControl
-        size="xs"
-        value={filters.color}
-        onChange={(value) => setFilters({ ...filters, color: value as ProfileFilters["color"] })}
-        data={[
-          { value: "any", label: t("Players.Filter.BothColors", "Both colors") },
-          { value: "white", label: t("Fen.White", "White") },
-          { value: "black", label: t("Fen.Black", "Black") },
-        ]}
-      />
-      <Select
-        size="xs"
-        w={150}
-        allowDeselect={false}
-        value={String(filters.last ?? 0)}
-        onChange={(value) => setFilters({ ...filters, last: Number(value) || null })}
-        data={[
-          { value: "0", label: t("Players.Filter.AllGames", "All games") },
-          ...[20, 50, 100, 200, 500].map((count) => ({
-            value: String(count),
-            label: t("Players.Filter.Last", "Last {{count}}", { count }),
-          })),
-        ]}
-      />
-      {shown !== total && (
-        <Group gap={6}>
-          <IconChartBar size={14} color="var(--mantine-color-dimmed)" />
-          <Text size="xs" c="dimmed">
-            {t("Players.Filter.Shown", "{{shown}} of {{total}} games", { shown, total })}
-          </Text>
-        </Group>
-      )}
+    <Group gap="sm" py="sm" wrap="nowrap" data-tour="players.filters">
+      <Popover position="bottom-start" shadow="md" width={440}>
+        <Popover.Target>
+          <Button
+            size="xs"
+            variant={active ? "light" : "default"}
+            leftSection={<IconFilter size={14} />}
+            rightSection={<IconChevronDown size={12} />}
+            style={{ flexShrink: 1, minWidth: 0 }}
+            styles={{ label: { overflow: "hidden", textOverflow: "ellipsis" } }}
+            aria-label={t("Players.Filter.Button", "Filters")}
+          >
+            {summary}
+          </Button>
+        </Popover.Target>
+        <Popover.Dropdown>
+          <Stack gap="sm">
+            <FilterField label={t("Players.Filter.TimeControls", "Time controls")}>
+              {/* Several time controls at once (blitz and rapid…); "all" clears the choice. */}
+              <Chip.Group
+                multiple
+                value={filters.timeControls.length === 0 ? ["all"] : filters.timeControls}
+                onChange={(values) => {
+                  const added = values.find(
+                    (value) =>
+                      !(
+                        filters.timeControls.length === 0 ? ["all"] : filters.timeControls
+                      ).includes(value as never),
+                  );
+                  const next = added === "all" ? [] : values.filter((value) => value !== "all");
+                  setFilters({ ...filters, timeControls: next as ProfileFilters["timeControls"] });
+                }}
+              >
+                <Group gap={6}>
+                  <Chip value="all" size="xs" variant="light">
+                    {t("Players.Filter.AllTimeControls", "All time controls")}
+                  </Chip>
+                  {timeControls.slice(0, 6).map(({ value, count }) => (
+                    <Chip key={value} value={value} size="xs" variant="light">
+                      {`${timeControlLabel(value, t)} · ${count}`}
+                    </Chip>
+                  ))}
+                </Group>
+              </Chip.Group>
+            </FilterField>
+            <FilterField label={t("Players.Filter.Period", "Period")}>
+              <SegmentedControl
+                size="xs"
+                fullWidth
+                value={filters.period}
+                onChange={(value) =>
+                  setFilters({ ...filters, period: value as ProfileFilters["period"] })
+                }
+                data={(Object.keys(periods) as ProfileFilters["period"][]).map((value) => ({
+                  value,
+                  label: periods[value],
+                }))}
+              />
+            </FilterField>
+            <Group grow align="flex-end">
+              <FilterField label={t("Players.Filter.Color", "Color")}>
+                <SegmentedControl
+                  size="xs"
+                  fullWidth
+                  value={filters.color}
+                  onChange={(value) =>
+                    setFilters({ ...filters, color: value as ProfileFilters["color"] })
+                  }
+                  data={(Object.keys(colors) as ProfileFilters["color"][]).map((value) => ({
+                    value,
+                    label: colors[value],
+                  }))}
+                />
+              </FilterField>
+              <FilterField label={t("Players.Filter.GamesCount", "Games")}>
+                <Select
+                  size="xs"
+                  allowDeselect={false}
+                  // Inside the popover: a list in a portal would close it on the first click.
+                  comboboxProps={{ withinPortal: false }}
+                  value={String(filters.last ?? 0)}
+                  onChange={(value) => setFilters({ ...filters, last: Number(value) || null })}
+                  data={[
+                    { value: "0", label: t("Players.Filter.AllGames", "All games") },
+                    ...[20, 50, 100, 200, 500].map((count) => ({
+                      value: String(count),
+                      label: t("Players.Filter.Last", "Last {{count}}", { count }),
+                    })),
+                  ]}
+                />
+              </FilterField>
+            </Group>
+            {active && (
+              <Button
+                size="xs"
+                variant="subtle"
+                color="gray"
+                style={{ alignSelf: "flex-start" }}
+                onClick={() =>
+                  setFilters({
+                    ...filters,
+                    timeControls: [],
+                    period: "all",
+                    color: "any",
+                    last: null,
+                  })
+                }
+              >
+                {t("Players.Filter.Clear", "Clear filters")}
+              </Button>
+            )}
+          </Stack>
+        </Popover.Dropdown>
+      </Popover>
+      <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
+        <IconChartBar size={14} color="var(--mantine-color-dimmed)" />
+        <Text size="xs" c="dimmed">
+          {shown === total
+            ? t("Players.GamesCount", "{{count}} games", { count: total })
+            : t("Players.Filter.Shown", "{{shown}} of {{total}} games", { shown, total })}
+        </Text>
+      </Group>
     </Group>
+  );
+}
+
+function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <Stack gap={4}>
+      <Text size="xs" fw={600} c="dimmed">
+        {label}
+      </Text>
+      {children}
+    </Stack>
   );
 }

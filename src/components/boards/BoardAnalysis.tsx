@@ -59,6 +59,7 @@ import { autoSaveApplies, createTab, getTabFile, saveToFile } from "@/utils/tabs
 import { unwrap } from "@/utils/unwrap";
 import GameNotation, { NotationZoneHeader } from "../common/GameNotation";
 import MoveControls from "../common/MoveControls";
+import SectionHelp from "../common/SectionHelp";
 import { TreeStateContext } from "../common/TreeStateContext";
 import AnalysisPanel from "../panels/analysis/AnalysisPanel";
 import { useRetroBoard } from "../panels/analysis/useRetro";
@@ -92,7 +93,9 @@ function BoardAnalysis() {
   const bookLayout = Boolean(currentTab?.book);
   // A folded tools zone must not keep querying the database on every move; the book column
   // never folds it.
-  const [columnLayout] = useRightColumnLayout(isRepertoire ? "repertoire" : "analysis");
+  const [columnLayout, updateColumnLayout] = useRightColumnLayout(
+    isRepertoire ? "repertoire" : "analysis",
+  );
   const toolsFolded = !bookLayout && columnLayout.collapsed === "tools";
   const autoSave = useAtomValue(autoSaveAtom);
   const { documentDir } = useLoaderData({ from: "/" });
@@ -563,29 +566,61 @@ function BoardAnalysis() {
           >
             {/* The tab bar lives in the zone header, so it stays visible when the zone is folded. */}
             <PanelHeader zone="tools">
-              <Tabs.List grow>
-                {isRepertoire && (
-                  <Tabs.Tab value="practice" leftSection={<IconTargetArrow size="1rem" />}>
-                    {t("Board.Tabs.Practice")}
+              <Group gap={4} wrap="nowrap">
+                <Tabs.List grow style={{ flex: 1, minWidth: 0 }}>
+                  {isRepertoire && (
+                    <Tabs.Tab value="practice" leftSection={<IconTargetArrow size="1rem" />}>
+                      {t("Board.Tabs.Practice")}
+                    </Tabs.Tab>
+                  )}
+                  <Tabs.Tab
+                    value="analysis"
+                    leftSection={<IconZoomCheck size="1rem" />}
+                    data-tour="board.analysis"
+                  >
+                    {t("Board.Tabs.Analysis")}
                   </Tabs.Tab>
-                )}
-                <Tabs.Tab value="analysis" leftSection={<IconZoomCheck size="1rem" />}>
-                  {t("Board.Tabs.Analysis")}
-                </Tabs.Tab>
-                <Tabs.Tab value="database" leftSection={<IconDatabase size="1rem" />}>
-                  {t("Board.Tabs.Database")}
-                </Tabs.Tab>
-                {showChapters && (
-                  <Tabs.Tab value="chapters" leftSection={<IconListNumbers size="1rem" />}>
-                    {currentTab?.gameOrigin.kind === "study"
-                      ? t("Board.Tabs.Chapters", "Chapters")
-                      : t("Board.Tabs.Games", "Games")}
+                  <Tabs.Tab
+                    value="database"
+                    leftSection={<IconDatabase size="1rem" />}
+                    data-tour="board.database"
+                  >
+                    {t("Board.Tabs.Database")}
                   </Tabs.Tab>
-                )}
-                <Tabs.Tab value="info" leftSection={<IconInfoCircle size="1rem" />}>
-                  {t("Board.Tabs.Info")}
-                </Tabs.Tab>
-              </Tabs.List>
+                  {showChapters && (
+                    <Tabs.Tab value="chapters" leftSection={<IconListNumbers size="1rem" />}>
+                      {currentTab?.gameOrigin.kind === "study"
+                        ? t("Board.Tabs.Chapters", "Chapters")
+                        : t("Board.Tabs.Games", "Games")}
+                    </Tabs.Tab>
+                  )}
+                  <Tabs.Tab value="info" leftSection={<IconInfoCircle size="1rem" />}>
+                    {t("Board.Tabs.Info")}
+                  </Tabs.Tab>
+                </Tabs.List>
+                {/* In a repertoire's Practice tab the "?" explains practice; elsewhere, the board. */}
+                <SectionHelp
+                  tour={
+                    currentTabSelected === "practice" && isRepertoire
+                      ? "openings-practice"
+                      : "board"
+                  }
+                  size="sm"
+                  // Beside a book, the book's own tour is offered first.
+                  inviteAfter={bookLayout ? "book" : undefined}
+                  // The practice tour points inside this zone: unfold it if only its header shows.
+                  onBeforeTour={
+                    toolsFolded
+                      ? () =>
+                          updateColumnLayout((layout) => ({
+                            ...layout,
+                            collapsed: null,
+                            collapseChosen: true,
+                          }))
+                      : undefined
+                  }
+                />
+              </Group>
             </PanelHeader>
             {isRepertoire && (
               <Tabs.Panel value="practice" flex={1} style={{ overflowY: "hidden" }}>

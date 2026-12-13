@@ -686,7 +686,7 @@ export default function ModelGameExperimentHistory({
       </Modal>
 
       {showPanel && (
-        <Paper withBorder p="sm">
+        <Paper withBorder p="sm" data-tour="generator.history">
           <Group justify="space-between">
             <div>
               <Text fw={600}>{t("ModelGame.Experiments", "Model game experiments")}</Text>

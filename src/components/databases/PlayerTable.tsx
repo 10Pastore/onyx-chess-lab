@@ -147,9 +147,9 @@ function PlayerTable() {
           records={players}
           fetching={isLoading}
           columns={[
-            { accessor: "id", sortable: true },
-            { accessor: "name", sortable: true },
-            { accessor: "elo", sortable: true },
+            { accessor: "id", title: "ID", sortable: true },
+            { accessor: "name", title: t("Common.Name", "Name"), sortable: true },
+            { accessor: "elo", title: "Elo", sortable: true },
           ]}
           rowClassName={(r) => (r.id === selectedPlayer ? classes.selected : "")}
           noRecordsText={

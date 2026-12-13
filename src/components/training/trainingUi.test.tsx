@@ -149,14 +149,14 @@ describe("initial tactics turn", () => {
 describe("reference languages", () => {
   it("updates the training hub and its cards when switching languages without remounting", async () => {
     await render(<TrainingHubPage />);
-    expect(container.textContent).toContain("Opening repertoires".toLowerCase());
+    expect(container.textContent).toContain("generate repertoires");
     expect(container.textContent).toContain("Endgames");
     await act(async () => {
       await i18n.changeLanguage("es-ES");
     });
     expect(container.textContent).toContain("Entrenamiento");
     expect(container.textContent).toContain("Aperturas");
-    expect(container.textContent).toContain("Practica tus sets tácticos");
+    expect(container.textContent).toContain("Entrenador de puzzles");
     expect(container.textContent).not.toContain("Endgames");
   });
   it("has complete reference catalogs and falls back to English for empty translations", async () => {

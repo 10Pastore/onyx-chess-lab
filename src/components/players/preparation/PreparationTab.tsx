@@ -14,6 +14,7 @@ import { notifications } from "@mantine/notifications";
 import {
   IconBulb,
   IconDots,
+  IconChevronUp,
   IconDownload,
   IconFocus2,
   IconGitCompare,
@@ -290,13 +291,21 @@ export default function PreparationTab({
         />
       )}
 
-      <Paper withBorder radius="md" p="xs" w={240} style={{ flexShrink: 0 }}>
+      <Paper
+        withBorder
+        radius="md"
+        p="xs"
+        w={240}
+        style={{ flexShrink: 0 }}
+        data-tour="player-preparation.nav"
+      >
         <Stack gap={4} h="100%">
           {sections
             .filter((item) => !item.hidden)
             .map((item) => (
               <NavLink
                 key={item.value}
+                data-tour={`player-preparation.${item.value}`}
                 active={section === item.value}
                 label={item.label}
                 leftSection={item.icon}
@@ -305,19 +314,37 @@ export default function PreparationTab({
               />
             ))}
           <div style={{ flex: 1 }} />
+          {/* Both ways of preparing lines against the rival, together and in sight. */}
           {!isSelf && (
-            <Button
-              variant="light"
-              leftSection={<IconWand size={16} />}
-              fullWidth
-              h="auto"
-              py={8}
-              styles={{ label: { whiteSpace: "normal", textAlign: "left", lineHeight: 1.3 } }}
-              disabled={!books}
-              onClick={() => setGenerator({ mode: "repertoire", path: [], color: userColor })}
-            >
-              {t("Preparation.Generate", "Lines against them")}
-            </Button>
+            <Menu position="top-start" withinPortal>
+              <Menu.Target>
+                <Button
+                  variant="light"
+                  fullWidth
+                  disabled={!books}
+                  leftSection={<IconWand size={16} />}
+                  rightSection={<IconChevronUp size={14} />}
+                  justify="space-between"
+                  data-tour="player-preparation.prepare"
+                >
+                  {t("Preparation.Prepare", "Prepare lines")}
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item
+                  leftSection={<IconWand size={14} />}
+                  onClick={() => setGenerator({ mode: "repertoire", path: [], color: userColor })}
+                >
+                  {t("Preparation.Generate", "Lines against them")}
+                </Menu.Item>
+                <Menu.Item
+                  leftSection={<IconBulb size={14} />}
+                  onClick={() => setGenerator({ mode: "surprises", path: [], color: userColor })}
+                >
+                  {t("Preparation.Surprises", "Surprises against them")}
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
           )}
           <Menu position="top-start" withinPortal>
             <Menu.Target>
@@ -326,15 +353,6 @@ export default function PreparationTab({
               </Button>
             </Menu.Target>
             <Menu.Dropdown>
-              {!isSelf && (
-                <Menu.Item
-                  leftSection={<IconBulb size={14} />}
-                  disabled={!books}
-                  onClick={() => setGenerator({ mode: "surprises", path: [], color: userColor })}
-                >
-                  {t("Preparation.Surprises", "Surprises against them")}
-                </Menu.Item>
-              )}
               <Menu.Item
                 leftSection={<IconDownload size={14} />}
                 disabled={!books}

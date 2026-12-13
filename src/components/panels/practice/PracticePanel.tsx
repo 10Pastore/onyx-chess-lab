@@ -4,6 +4,7 @@ import {
   Button,
   Divider,
   Group,
+  Menu,
   Paper,
   ScrollArea,
   Stack,
@@ -18,8 +19,12 @@ import {
   IconArrowRight,
   IconBook,
   IconCheck,
+  IconDots,
   IconEye,
+  IconHistory,
   IconInfoCircle,
+  IconListDetails,
+  IconRestore,
   IconSchool,
   IconTarget,
   IconX,
@@ -1069,11 +1074,19 @@ function PracticePanel({ saveFile }: { saveFile?: () => void }) {
         }}
       >
         <Tabs.List>
-          <Tabs.Tab value="train">{t("Board.Practice.Train")}</Tabs.Tab>
-          <Tabs.Tab value="build">{t("Board.Practice.Build")}</Tabs.Tab>
+          <Tabs.Tab value="train" data-tour="practice.train">
+            {t("Board.Practice.Train")}
+          </Tabs.Tab>
+          <Tabs.Tab value="build" data-tour="practice.build">
+            {t("Board.Practice.Build")}
+          </Tabs.Tab>
         </Tabs.List>
 
-        <Tabs.Panel value="train" style={{ overflow: "hidden", flex: 1, minHeight: 0 }}>
+        <Tabs.Panel
+          value="train"
+          style={{ overflow: "hidden", flex: 1, minHeight: 0 }}
+          data-tour="practice.play"
+        >
           <ScrollArea h="100%" type="auto" offsetScrollbars>
             <Stack p="sm" gap="md" pr="md">
               {stats.total === 0 && (
@@ -1165,15 +1178,17 @@ function PracticePanel({ saveFile }: { saveFile?: () => void }) {
                     </Button>
                   )}
                   {!learning && (
-                    <PracticeProgressSummary
-                      stats={stats}
-                      sessionStats={sessionStats}
-                      showSession={
-                        practiceState.phase !== "idle" ||
-                        sessionStats.correct > 0 ||
-                        sessionStats.incorrect > 0
-                      }
-                    />
+                    <div data-tour="practice.summary">
+                      <PracticeProgressSummary
+                        stats={stats}
+                        sessionStats={sessionStats}
+                        showSession={
+                          practiceState.phase !== "idle" ||
+                          sessionStats.correct > 0 ||
+                          sessionStats.incorrect > 0
+                        }
+                      />
+                    </div>
                   )}
 
                   {practiceState.phase === "idle" &&
@@ -1469,21 +1484,43 @@ function PracticePanel({ saveFile }: { saveFile?: () => void }) {
 
                   <Divider />
 
-                  <Group gap="xs">
-                    <Button variant="subtle" size="xs" onClick={() => setPositionsOpen(true)}>
-                      {t("Board.Practice.ShowAll")}
-                    </Button>
-                    <Button variant="subtle" size="xs" onClick={() => setLogsOpen(true)}>
-                      {t("Board.Practice.ShowLogs")}
-                    </Button>
-                    <Button
-                      variant="subtle"
-                      size="xs"
-                      color="red"
-                      onClick={() => toggleResetModal()}
-                    >
-                      {t("Common.Reset")}
-                    </Button>
+                  {/* Rarely needed, and "Reset" erases the progress: tucked away, apart. */}
+                  <Group justify="flex-end">
+                    <Menu position="top-end" withinPortal>
+                      <Menu.Target>
+                        <Button
+                          variant="subtle"
+                          color="gray"
+                          size="xs"
+                          leftSection={<IconDots size={14} />}
+                          data-tour="practice.more"
+                        >
+                          {t("Board.Practice.More", "More options")}
+                        </Button>
+                      </Menu.Target>
+                      <Menu.Dropdown>
+                        <Menu.Item
+                          leftSection={<IconListDetails size={16} />}
+                          onClick={() => setPositionsOpen(true)}
+                        >
+                          {t("Board.Practice.ShowAll")}
+                        </Menu.Item>
+                        <Menu.Item
+                          leftSection={<IconHistory size={16} />}
+                          onClick={() => setLogsOpen(true)}
+                        >
+                          {t("Board.Practice.ShowLogs")}
+                        </Menu.Item>
+                        <Menu.Divider />
+                        <Menu.Item
+                          color="red"
+                          leftSection={<IconRestore size={16} />}
+                          onClick={() => toggleResetModal()}
+                        >
+                          {t("Board.Practice.ResetProgress", "Reset progress")}
+                        </Menu.Item>
+                      </Menu.Dropdown>
+                    </Menu>
                   </Group>
                 </>
               )}

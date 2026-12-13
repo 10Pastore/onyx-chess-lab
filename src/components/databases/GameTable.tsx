@@ -1,6 +1,6 @@
-import { ActionIcon, Box, Center, Collapse, Flex, Group, Stack, Text } from "@mantine/core";
+import { Box, Button, Center, Collapse, Flex, Group, Stack, Text } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
-import { IconDotsVertical } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronUp, IconFilter } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAtom, useSetAtom } from "jotai";
 import { DataTable } from "mantine-datatable";
@@ -79,10 +79,18 @@ function GameTable() {
     ],
   ]);
 
+  // Elo of either player, result and dates: how many are set, for the "Filters" button.
+  const activeFilters = [
+    eloFromRange(query.range1).eloMin !== null || eloFromRange(query.range1).eloMax !== null,
+    eloFromRange(query.range2).eloMin !== null || eloFromRange(query.range2).eloMax !== null,
+    outcomeToResult(query.outcome) !== "any",
+    Boolean(query.start_date || query.end_date),
+  ].filter(Boolean).length;
+
   return (
     <GridLayout
       search={
-        <Flex style={{ gap: 20 }}>
+        <Flex style={{ gap: 12 }} align="flex-start" data-tour="database.search">
           <Box style={{ flexGrow: 1 }}>
             <Group grow>
               <PlayerSearchInput
@@ -95,7 +103,7 @@ function GameTable() {
                     label="Player"
                   />
                 }
-                label={t("Common.Search")}
+                label={t("Databases.Search.Player", "Player")}
                 file={file}
               />
               <PlayerSearchInput
@@ -108,7 +116,7 @@ function GameTable() {
                     label="Opponent"
                   />
                 }
-                label={t("Common.Search")}
+                label={t("Databases.Search.Opponent", "Opponent (optional)")}
                 file={file}
               />
             </Group>
@@ -148,9 +156,19 @@ function GameTable() {
               </Stack>
             </Collapse>
           </Box>
-          <ActionIcon style={{ flexGrow: 0 }} onClick={() => toggleOpenedSettings()}>
-            <IconDotsVertical size="1rem" />
-          </ActionIcon>
+          <Button
+            variant={openedSettings || activeFilters > 0 ? "light" : "default"}
+            leftSection={<IconFilter size={16} />}
+            rightSection={
+              openedSettings ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />
+            }
+            style={{ flexShrink: 0 }}
+            onClick={() => toggleOpenedSettings()}
+          >
+            {activeFilters > 0
+              ? `${t("Players.Filter.Button", "Filters")} · ${activeFilters}`
+              : t("Players.Filter.Button", "Filters")}
+          </Button>
         </Flex>
       }
       table={
@@ -158,6 +176,7 @@ function GameTable() {
           withTableBorder
           highlightOnHover
           records={games}
+          data-tour="database.table"
           fetching={isLoading}
           onRowDoubleClick={({ record }) => {
             createTab({
@@ -180,44 +199,47 @@ function GameTable() {
           columns={[
             {
               accessor: "white",
+              title: t("Fen.White", "White"),
               render: ({ white, white_elo }) => (
                 <div>
                   <Text size="sm" fw={500}>
                     {white}
                   </Text>
                   <Text size="xs" c="dimmed">
-                    {white_elo === 0 ? "Unrated" : white_elo}
+                    {white_elo === 0 ? t("Databases.Unrated", "Unrated") : white_elo}
                   </Text>
                 </div>
               ),
             },
             {
               accessor: "black",
+              title: t("Fen.Black", "Black"),
               render: ({ black, black_elo }) => (
                 <div>
                   <Text size="sm" fw={500}>
                     {black}
                   </Text>
                   <Text size="xs" c="dimmed">
-                    {black_elo === 0 ? "Unrated" : black_elo}
+                    {black_elo === 0 ? t("Databases.Unrated", "Unrated") : black_elo}
                   </Text>
                 </div>
               ),
             },
-            { accessor: "date", sortable: true },
+            { accessor: "date", title: t("Common.Date", "Date"), sortable: true },
             {
               accessor: "result",
+              title: t("Databases.Column.Result", "Result"),
               render: ({ result }) => result?.replaceAll("1/2", "½"),
             },
-            { accessor: "ply_count", title: "Plies", sortable: true },
-            { accessor: "event" },
-            { accessor: "site" },
+            { accessor: "ply_count", title: t("Databases.Column.Plies", "Plies"), sortable: true },
+            { accessor: "event", title: t("Databases.Column.Event", "Event") },
+            { accessor: "site", title: t("Databases.Column.Site", "Site") },
           ]}
           rowClassName={(_, i) => (i === selectedGame ? classes.selected : "")}
           noRecordsText={
             error
               ? `${t("Common.Error")}: ${error instanceof Error ? error.message : String(error)}`
-              : "No games found"
+              : t("Databases.Game.NoneFound", "No games found")
           }
           totalRecords={count!}
           recordsPerPage={query.options?.pageSize ?? 25}

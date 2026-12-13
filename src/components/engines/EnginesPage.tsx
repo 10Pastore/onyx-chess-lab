@@ -21,7 +21,6 @@ import {
   TextInput,
   ThemeIcon,
   Title,
-  Tooltip,
 } from "@mantine/core";
 import { Modal } from "@/components/common/Modal";
 import { useToggle } from "@mantine/hooks";
@@ -62,6 +61,7 @@ import ConfirmModal from "../common/ConfirmModal";
 import GenericCard from "../common/GenericCard";
 import GoModeInput from "../common/GoModeInput";
 import LocalImage from "../common/LocalImage";
+import SectionHelp from "@/components/common/SectionHelp";
 import OpenFolderButton from "../common/OpenFolderButton";
 import LinesSlider from "../panels/analysis/LinesSlider";
 import AddEngine from "./AddEngine";
@@ -116,6 +116,9 @@ export default function EnginesPage() {
       <Group align="baseline" py="sm" pl="lg">
         <Title>{t("Engines.Title")}</Title>
         <OpenFolderButton base="Engines" folder="engines" />
+        <Box ml="auto" pr="md">
+          <SectionHelp section="engines" tour="engines" />
+        </Box>
       </Group>
       {maiaNeedsRepair && (
         <Alert
@@ -144,7 +147,7 @@ export default function EnginesPage() {
       )}
       <HumanModelSetting />
       <Group grow flex={1} style={{ overflow: "hidden" }} align="start" px="md" pb="md">
-        <Paper withBorder style={{ borderWidth: 2 }} h="100%">
+        <Paper withBorder style={{ borderWidth: 2 }} h="100%" data-tour="engines.list">
           <Stack gap={0} h="100%" style={{ overflow: "hidden" }}>
             <Group p="xs" gap="xs">
               <Input
@@ -155,11 +158,13 @@ export default function EnginesPage() {
                 value={search}
                 onChange={(e) => setSearch(e.currentTarget.value)}
               />
-              <Tooltip label={t("Common.AddNew")}>
-                <ActionIcon variant="default" size="lg" onClick={() => setOpened(true)}>
-                  <IconPlus size="1rem" />
-                </ActionIcon>
-              </Tooltip>
+              <Button
+                variant="default"
+                leftSection={<IconPlus size="1rem" />}
+                onClick={() => setOpened(true)}
+              >
+                {t("Engines.Add", "Add engine")}
+              </Button>
             </Group>
             <Divider />
             <ScrollArea flex={1}>
@@ -222,7 +227,7 @@ export default function EnginesPage() {
           </Stack>
         </Paper>
         {!selectedEngine || selected === undefined ? (
-          <Paper withBorder style={{ borderWidth: 2 }} p="md" h="100%">
+          <Paper withBorder style={{ borderWidth: 2 }} p="md" h="100%" data-tour="engines.settings">
             <Center h="100%">
               <Stack align="center" gap="sm">
                 <ThemeIcon size={80} radius="100%" variant="light" color="gray">
@@ -235,7 +240,7 @@ export default function EnginesPage() {
             </Center>
           </Paper>
         ) : (
-          <Paper withBorder style={{ borderWidth: 2 }} p="md" h="100%">
+          <Paper withBorder style={{ borderWidth: 2 }} p="md" h="100%" data-tour="engines.settings">
             {selectedEngine.type === "local" ? (
               <EngineSettings selected={selected} setSelected={setSelected} />
             ) : (

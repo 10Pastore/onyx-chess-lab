@@ -286,6 +286,9 @@ export default function PuzzleSetBuilder({
                   { value: 1800, label: "1800" },
                   { value: 3200, label: "3200" },
                 ]}
+                // The end labels are centred on their marks and stick out of the track: without
+                // this margin "3200" overflows and the modal gets a horizontal scrollbar.
+                mx="md"
                 mb="lg"
               />
             </div>

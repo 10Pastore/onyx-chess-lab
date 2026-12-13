@@ -788,6 +788,7 @@ export default function PlayerAnalysisPanel({
         <div style={{ flex: 1 }} />
         <Button
           size="xs"
+          data-tour="player-analysis.generate"
           leftSection={stored ? <IconRefresh size={14} /> : <IconChartDots size={14} />}
           loading={loading}
           disabled={sources.length === 0 || engineLoading}
@@ -874,18 +875,19 @@ export default function PlayerAnalysisPanel({
               }))
             }
           >
-            <Tabs.List>
+            <Tabs.List data-tour="player-analysis.sections">
               <Tabs.Tab value="summary" leftSection={<IconAlignBoxLeftMiddle size={15} />}>
-                {t("PlayerAnalysis.Summary", "Summary")}
+                {t("PlayerAnalysis.Summary", "Results")}
               </Tabs.Tab>
               <Tabs.Tab value="openings" leftSection={<IconSitemap size={15} />}>
-                {t("PlayerAnalysis.Openings", "Openings")}
+                {t("PlayerAnalysis.Openings", "By opening")}
               </Tabs.Tab>
               <Tabs.Tab value="findings" leftSection={<IconBulb size={15} />}>
                 {t("PlayerAnalysis.Findings", "Findings")}
               </Tabs.Tab>
               <Tabs.Tab
                 value="engine"
+                data-tour="player-analysis.engine"
                 leftSection={<IconCpu size={15} />}
                 rightSection={
                   stored?.engine ? undefined : (

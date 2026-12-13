@@ -26,13 +26,15 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { Modal } from "@/components/common/Modal";
-import SetRushSession from "./tactics/SetRushSession";
+import SectionHelp from "@/components/common/SectionHelp";
+import RushFormatMenu from "./tactics/RushFormatMenu";
+import SetRushSession, { type RushFormat } from "./tactics/SetRushSession";
 import {
   IconArrowLeft,
   IconAlertTriangle,
-  IconBolt,
   IconBulb,
   IconCheck,
+  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconEye,
@@ -188,6 +190,7 @@ export default function TacticsSessionV2Page() {
   const [showComments, setShowComments] = useAtom(tacticsShowCommentsAtom);
   const [playedMoves, setPlayedMoves] = useState<string[]>([]);
   const [rushOpen, setRushOpen] = useState(false);
+  const [rushFormat, setRushFormat] = useState<RushFormat>("storm");
   const { update: updateReview } = useTacticsReview();
 
   const isWoodpecker = set?.config.mode === "woodpecker";
@@ -786,6 +789,10 @@ export default function TacticsSessionV2Page() {
         ? "black"
         : "white";
 
+  const modeLabel = isWoodpecker
+    ? "Woodpecker"
+    : trainingT("Training.Copy.Guided.57bd258f", "Guided");
+
   return (
     <div className={classes.page}>
       <div className={classes.topBar}>
@@ -821,9 +828,40 @@ export default function TacticsSessionV2Page() {
                 })}
         </Text>
         <div style={{ flex: 1 }} />
-        <Badge variant="light">
-          {isWoodpecker ? "Woodpecker" : trainingT("Training.Copy.Guided.57bd258f", "Guided")}
-        </Badge>
+        {set.config.validationMode === "engine" ? (
+          // Sets checked by the engine have no fast formats: the mode is only a label.
+          <Badge variant="light">{modeLabel}</Badge>
+        ) : (
+          // How this set is played: its own mode now, or one of the fast formats.
+          <RushFormatMenu
+            setId={setId}
+            onPick={(format) => {
+              pauseTimers();
+              setRushFormat(format);
+              setRushOpen(true);
+            }}
+            before={
+              <>
+                <Menu.Label>
+                  {trainingT("Tactics.Rush.HowToPlay", "How to play this set")}
+                </Menu.Label>
+                <Menu.Item leftSection={<IconCheck size={15} />}>{modeLabel}</Menu.Item>
+                <Menu.Divider />
+              </>
+            }
+            target={
+              <Button
+                variant="light"
+                size="compact-sm"
+                rightSection={<IconChevronDown size={14} />}
+                data-tour="tactics-session.mode"
+                aria-label={trainingT("Tactics.Rush.HowToPlay", "How to play this set")}
+              >
+                {modeLabel}
+              </Button>
+            }
+          />
+        )}
         {isWoodpecker && (
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
@@ -849,6 +887,7 @@ export default function TacticsSessionV2Page() {
             </Menu.Dropdown>
           </Menu>
         )}
+        <SectionHelp tour="tactics-session" />
       </div>
       <Progress value={cyclePercent} color="orange" size={3} radius={0} />
 
@@ -925,7 +964,7 @@ export default function TacticsSessionV2Page() {
         </div>
 
         <aside className={classes.side}>
-          <div>
+          <div data-tour="tactics-session.turn">
             <Group gap={10} wrap="nowrap">
               <span
                 className={classes.turnDot}
@@ -976,21 +1015,7 @@ export default function TacticsSessionV2Page() {
           )}
 
           {set.config.validationMode !== "engine" && (
-            <Button
-              variant="light"
-              size="xs"
-              leftSection={<IconBolt size={15} />}
-              onClick={() => {
-                pauseTimers();
-                setRushOpen(true);
-              }}
-            >
-              {trainingT("Tactics.Rush.Open", "Storm, streak or countdown")}
-            </Button>
-          )}
-
-          {set.config.validationMode !== "engine" && (
-            <Stack gap={6}>
+            <Stack gap={6} data-tour="tactics-session.visual">
               <SegmentedControl
                 size="xs"
                 fullWidth
@@ -1038,13 +1063,15 @@ export default function TacticsSessionV2Page() {
           )}
 
           {(exerciseTimerEnabled || isWoodpecker) && (
-            <TacticsTimerBar
-              exerciseMs={exerciseTimerEnabled ? exerciseClock.current.elapsed() : null}
-              cycleMs={isWoodpecker ? cycleElapsed : null}
-              mistakes={isWoodpecker ? failures : null}
-              paused={timersPaused}
-              onTogglePause={() => (timersPaused ? resumeTimers() : pauseTimers())}
-            />
+            <div data-tour="tactics-session.timer">
+              <TacticsTimerBar
+                exerciseMs={exerciseTimerEnabled ? exerciseClock.current.elapsed() : null}
+                cycleMs={isWoodpecker ? cycleElapsed : null}
+                mistakes={isWoodpecker ? failures : null}
+                paused={timersPaused}
+                onTogglePause={() => (timersPaused ? resumeTimers() : pauseTimers())}
+              />
+            </div>
           )}
 
           {message && (
@@ -1085,7 +1112,7 @@ export default function TacticsSessionV2Page() {
 
           <div style={{ flex: 1 }} />
 
-          <Stack gap={4}>
+          <Stack gap={4} data-tour="tactics-session.help">
             <Button
               variant="subtle"
               color="gray"
@@ -1125,7 +1152,12 @@ export default function TacticsSessionV2Page() {
             </Button>
           </Stack>
 
-          <Accordion variant="default" chevronPosition="right" className={classes.more}>
+          <Accordion
+            variant="default"
+            chevronPosition="right"
+            className={classes.more}
+            data-tour="tactics-session.navigation"
+          >
             <Accordion.Item value="navigation">
               <Accordion.Control>
                 <Text size="sm" fw={600}>
@@ -1340,6 +1372,7 @@ export default function TacticsSessionV2Page() {
         }}
         setId={setId}
         set={set}
+        initialFormat={rushFormat}
       />
     </div>
   );

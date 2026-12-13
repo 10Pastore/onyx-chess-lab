@@ -40,7 +40,7 @@ export function HumanModelSetting() {
     },
   ];
   return (
-    <Paper withBorder mx="md" px="md" py="xs">
+    <Paper withBorder mx="md" px="md" py="xs" data-tour="engines.model">
       <Group justify="space-between" align="center" wrap="wrap" gap="sm">
         <div style={{ flex: 1, minWidth: 240 }}>
           <Text fw={600} size="sm">

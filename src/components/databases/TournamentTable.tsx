@@ -74,10 +74,10 @@ function TournamentTable() {
           records={tournaments}
           fetching={isLoading}
           columns={[
-            { accessor: "id", sortable: true },
-            { accessor: "name", sortable: true },
+            { accessor: "id", title: "ID", sortable: true },
+            { accessor: "name", title: t("Common.Name", "Name"), sortable: true },
           ]}
-          rowClassName={(t) => (t.id === selected ? classes.selected : "")}
+          rowClassName={(event) => (event.id === selected ? classes.selected : "")}
           noRecordsText={
             error
               ? `${t("Common.Error")}: ${error instanceof Error ? error.message : String(error)}`

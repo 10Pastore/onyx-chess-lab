@@ -327,10 +327,11 @@ export default function BooksPage() {
               leftSection={<IconFilePlus size="1rem" />}
               onClick={() => void add()}
               loading={busy}
+              data-tour="books.add"
             >
               {t("Books.Add")}
             </Button>
-            <SectionHelp section="books" />
+            <SectionHelp section="books" tour="books" />
           </Group>
         </Group>
         {error && (
@@ -361,7 +362,7 @@ export default function BooksPage() {
           <ScrollArea style={{ flex: 1 }} offsetScrollbars>
             <Stack gap="lg">
               {recent && (
-                <Paper withBorder radius="md" p="md">
+                <Paper withBorder radius="md" p="md" data-tour="books.continue">
                   <div className={classes.hero}>
                     <UnstyledButton
                       className={`${classes.card} ${classes.heroCover}`}
@@ -408,6 +409,7 @@ export default function BooksPage() {
                 <Text c="dimmed">{t("Books.NoMatches")}</Text>
               ) : (
                 <SimpleGrid
+                  data-tour="books.grid"
                   cols={{ base: 2, xs: 3, sm: 4, md: 5, lg: 6, xl: 7 }}
                   spacing="lg"
                   verticalSpacing="xl"

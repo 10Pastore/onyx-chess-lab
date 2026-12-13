@@ -5,7 +5,7 @@ import { RESET } from "jotai/utils";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type StartScreen, startScreenAtom } from "@/state/atoms";
-import { seenHintsAtom } from "@/state/hints";
+import { seenHintsAtom, seenToursAtom } from "@/state/hints";
 
 /** What the app opens on: the home screen or an analysis board. Also on the home screen. */
 export function StartScreenControl({ size = "sm" }: { size?: "xs" | "sm" }) {
@@ -24,19 +24,21 @@ export function StartScreenControl({ size = "sm" }: { size?: "xs" | "sm" }) {
   );
 }
 
-/** Shows the first-time hints again. */
+/** Shows the first-time hints again, and the invitations to the guided tours. */
 export function ResetHintsButton() {
   const { t } = useTranslation();
   const [seen, setSeen] = useAtom(seenHintsAtom);
+  const [seenTours, setSeenTours] = useAtom(seenToursAtom);
   const [done, setDone] = useState(false);
   return (
     <Button
       variant="default"
       size="xs"
       leftSection={<IconBulb size={14} />}
-      disabled={seen.length === 0 && !done}
+      disabled={seen.length === 0 && seenTours.length === 0 && !done}
       onClick={() => {
         setSeen(RESET);
+        setSeenTours(RESET);
         setDone(true);
       }}
     >

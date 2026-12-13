@@ -107,12 +107,15 @@ export function DateRangeInput({
   end,
   onChange,
   presets = false,
+  inPopover = false,
 }: {
   start: string | null;
   end: string | null;
   onChange: (start: string | null, end: string | null) => void;
   /** Shortcuts for the last months, as in the Games tab of a player card. */
   presets?: boolean;
+  /** Inside a popover: the calendars open in place, or a click on them would close it. */
+  inPopover?: boolean;
 }) {
   const { t } = useTranslation();
   const toDate = (value: string | null) => {
@@ -149,6 +152,7 @@ export function DateRangeInput({
           placeholder={t("Common.StartDate")}
           valueFormat="YYYY-MM-DD"
           clearable
+          popoverProps={inPopover ? { withinPortal: false } : undefined}
           value={toDate(start)}
           onChange={(value) => onChange(toPgn(value), end)}
         />
@@ -157,6 +161,7 @@ export function DateRangeInput({
           placeholder={t("Common.EndDate")}
           valueFormat="YYYY-MM-DD"
           clearable
+          popoverProps={inPopover ? { withinPortal: false } : undefined}
           value={toDate(end)}
           onChange={(value) => onChange(start, toPgn(value))}
         />

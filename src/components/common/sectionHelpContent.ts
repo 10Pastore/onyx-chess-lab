@@ -13,7 +13,10 @@ export type HelpSection =
     | "studies"
     | "databases"
     | "players"
-    | "tournaments";
+    | "tournaments"
+    | "files"
+    | "engines"
+    | "accounts";
 
 export function sectionHelp(section: HelpSection, t: TFunction): SectionHelpContent {
     switch (section) {
@@ -43,7 +46,7 @@ export function sectionHelp(section: HelpSection, t: TFunction): SectionHelpCont
                     ),
                     t(
                         "Help.Tactics.Trainer",
-                        "The puzzle trainer (“Open database trainer”) gives you endless puzzles and a tactical rating; the bookmark there saves a finished puzzle into one of your sets.",
+                        "The “Puzzle trainer” gives you endless puzzles and a tactical rating; the bookmark there saves a finished puzzle into one of your sets.",
                     ),
                     t(
                         "Help.Tactics.Configure",
@@ -86,7 +89,7 @@ export function sectionHelp(section: HelpSection, t: TFunction): SectionHelpCont
                 ],
                 start: t(
                     "Help.Openings.Start",
-                    "Create or import a repertoire with “New repertoire or import”, then press “Learn” on one section.",
+                    "Create or import a repertoire with “New repertoire”, then press “Learn” on one section.",
                 ),
             };
         case "endgames":
@@ -137,7 +140,7 @@ export function sectionHelp(section: HelpSection, t: TFunction): SectionHelpCont
                     ),
                     t(
                         "Help.Books.Moves",
-                        "Double-click a move in the text to play the line up to that move.",
+                        "Double-click a move in the text to play the line up to that move (still in testing: it does not work in every book).",
                     ),
                     t(
                         "Help.Books.Check",
@@ -183,6 +186,84 @@ export function sectionHelp(section: HelpSection, t: TFunction): SectionHelpCont
                     "Press “New study”, then import a PGN or add a blank chapter and open it.",
                 ),
             };
+        case "files":
+            return {
+                title: t("Help.Files.Title", "Files: how it works"),
+                purpose: t(
+                    "Help.Files.Purpose",
+                    "Your PGN files in Onyx's documents folder: loose games, repertoires, tournaments and puzzles. A database is for searching thousands of games and a study for your analyses; here are the files as they are.",
+                ),
+                actions: [
+                    t(
+                        "Help.Files.Add",
+                        "Import PGN files with “Import PGN” or by dragging them onto the window, and create files or folders with “+”.",
+                    ),
+                    t(
+                        "Help.Files.Organize",
+                        "Filter by type and search by name; drag files between folders to sort them.",
+                    ),
+                    t(
+                        "Help.Files.Use",
+                        "Open a file on the board or, with “Use in…”, turn it into a study, a repertoire or a tactics or endgame set.",
+                    ),
+                ],
+                start: t(
+                    "Help.Files.Start",
+                    "Press “Import PGN”, choose a file and open it on the board.",
+                ),
+            };
+        case "engines":
+            return {
+                title: t("Help.Engines.Title", "Engines: how it works"),
+                purpose: t(
+                    "Help.Engines.Purpose",
+                    "Analysis engines (Stockfish and other UCI engines) evaluate positions on the board; the human model (DSC or Maia 3) makes the bots play like people.",
+                ),
+                actions: [
+                    t(
+                        "Help.Engines.Model",
+                        "Choose the bots' human model at the top; “Automatic” uses the most realistic one installed.",
+                    ),
+                    t(
+                        "Help.Engines.Add",
+                        "Add a recommended engine, or any UCI engine on your computer, with “Add engine”.",
+                    ),
+                    t(
+                        "Help.Engines.Settings",
+                        "Select an engine to change its name, the number of lines and its search and advanced settings.",
+                    ),
+                ],
+                start: t(
+                    "Help.Engines.Start",
+                    "If you have no engines yet, press “Add engine” and choose Stockfish.",
+                ),
+            };
+        case "accounts":
+            return {
+                title: t("Help.Accounts.Title", "Accounts: how it works"),
+                purpose: t(
+                    "Help.Accounts.Purpose",
+                    "Connect your Lichess and Chess.com accounts to download your games and build your player card.",
+                ),
+                actions: [
+                    t(
+                        "Help.Accounts.Add",
+                        "Add an account with your username. On Lichess you can also sign in with the browser, which the Lichess explorer needs.",
+                    ),
+                    t(
+                        "Help.Accounts.Update",
+                        "From each account's card you update the stats and download the new games.",
+                    ),
+                    t(
+                        "Help.Accounts.Card",
+                        "Your summary, your openings and Player Analysis are in Players, on your card.",
+                    ),
+                ],
+                start: t(
+                    "Help.Accounts.Start",
+                    "Press “Add Account”, choose the site and type your username.",
+                ),
+            };
         case "databases":
             return {
                 title: t("Help.Databases.Title", "Databases: how it works"),
@@ -193,24 +274,24 @@ export function sectionHelp(section: HelpSection, t: TFunction): SectionHelpCont
                 actions: [
                     t(
                         "Help.Databases.Add",
-                        "Add a base: download a ready-made one (“Web”) or convert your own PGN files (“Local”).",
+                        "Add a database: download one Onyx offers, ready to use (“Download”), or convert your own PGN files (“From a PGN”).",
                     ),
                     t(
                         "Help.Databases.Reference",
-                        "Mark one as “Reference Database”: it is the one the board’s Database panel searches while you analyze.",
+                        "Mark one as “Reference Database” (or with the star of its card): it is the one the board’s Database tab looks up while you analyze.",
                     ),
                     t(
                         "Help.Databases.Explore",
-                        "“Explore” opens its games, players and tournaments, with filters and a preview.",
+                        "“Explore games” opens its games, players and tournaments, with filters and a preview.",
                     ),
                     t(
                         "Help.Databases.Tools",
-                        "Advanced tools: merge duplicated players, remove duplicate or empty games, and a quality report.",
+                        "Maintenance: a quality report, removing repeated or empty games and joining a player who appears under two names.",
                     ),
                 ],
                 start: t(
                     "Help.Databases.Start",
-                    "Press “Add a database”, download one from “Web” and make it the reference; then analyze a position on the board and open its Database tab.",
+                    "Press “Add database”, download one from “Download” and make it the reference; then analyze a position on the board and open its Database tab.",
                 ),
             };
         case "players":

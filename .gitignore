@@ -33,3 +33,6 @@ tests/
 
 # Bot laboratory results (Phase 9.1)
 lab-results/
+
+# Local Claude Code configuration
+.claude/

@@ -154,7 +154,7 @@ export default function BookStudyColumn() {
           <MiniBar onBack={() => scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })} />
         )}
       </div>
-      <div ref={barRef} id={BOOK_DIAGRAM_BAR_ID} />
+      <div ref={barRef} id={BOOK_DIAGRAM_BAR_ID} data-tour="book.bar" />
       <div ref={stageRef} className={classes.stage} data-wide={layout.wide || undefined}>
         <div ref={boardRef} className={classes.board} style={{ width: layout.width ?? "100%" }}>
           <div id="left" />

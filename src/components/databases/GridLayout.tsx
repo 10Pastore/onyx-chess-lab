@@ -26,6 +26,7 @@ function GridLayout({
       </Box>
 
       <Box
+        data-tour="database.preview"
         style={{
           display: "flex",
           gap: "1rem",

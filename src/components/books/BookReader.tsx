@@ -43,6 +43,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { type BoardReading, commands } from "@/bindings";
+import SectionHelp from "@/components/common/SectionHelp";
 import ConfirmModal from "@/components/common/ConfirmModal";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { BOOK_DIAGRAM_BAR_ID } from "@/components/tabs/BookStudyColumn";
@@ -830,119 +831,129 @@ function BookReader({ book, tabId }: { book: BookRef; tabId: string }) {
         <Text size="sm" fw={600} truncate style={{ flex: 1, minWidth: 0 }} title={book.path}>
           {book.title}
         </Text>
-        <Tooltip label={t("Books.DiagramsHelp")} multiline w={280}>
-          <Button
-            size="compact-sm"
-            variant={prefs.diagrams ? "light" : "subtle"}
-            color={prefs.diagrams ? undefined : "gray"}
-            leftSection={
-              prefs.diagrams && scanning ? <Loader size={12} /> : <IconChess size="1rem" />
-            }
-            onClick={() => setPrefs({ ...prefs, diagrams: !prefs.diagrams })}
-          >
-            {t("Books.Diagrams")}
-          </Button>
-        </Tooltip>
-        <Group gap={0} wrap="nowrap">
-          <Tooltip label={t("Books.PrevDiagram")}>
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              disabled={!doc || !!busy}
-              onClick={() => void step(-1)}
+        <Group gap={2} wrap="nowrap" data-tour="book.diagrams">
+          <Tooltip label={t("Books.DiagramsHelp")} multiline w={280}>
+            <Button
+              size="compact-sm"
+              variant={prefs.diagrams ? "light" : "subtle"}
+              color={prefs.diagrams ? undefined : "gray"}
+              leftSection={
+                prefs.diagrams && scanning ? <Loader size={12} /> : <IconChess size="1rem" />
+              }
+              onClick={() => setPrefs({ ...prefs, diagrams: !prefs.diagrams })}
             >
-              <IconChevronUp size="1.1rem" />
-            </ActionIcon>
+              {t("Books.Diagrams")}
+            </Button>
           </Tooltip>
-          <Tooltip label={t("Books.NextDiagram")}>
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              disabled={!doc || !!busy}
-              onClick={() => void step(1)}
-            >
-              <IconChevronDown size="1.1rem" />
-            </ActionIcon>
-          </Tooltip>
-        </Group>
-        <Divider orientation="vertical" />
-        <SegmentedControl
-          size="xs"
-          value={prefs.tool}
-          onChange={(value) => setPrefs({ ...prefs, tool: value as Tool })}
-          data={[
-            {
-              value: "select",
-              label: (
-                <Tooltip label={t("Books.ToolSelect")}>
-                  <Center>
-                    <IconPointer size="0.95rem" />
-                  </Center>
-                </Tooltip>
-              ),
-            },
-            {
-              value: "hand",
-              label: (
-                <Tooltip label={t("Books.ToolHand")}>
-                  <Center>
-                    <IconHandStop size="0.95rem" />
-                  </Center>
-                </Tooltip>
-              ),
-            },
-          ]}
-        />
-        <Divider orientation="vertical" />
-        {doc && (
-          <Group gap={4} wrap="nowrap">
-            <NumberInput
-              size="xs"
-              w={56}
-              min={1}
-              max={doc.numPages}
-              value={currentPage}
-              hideControls
-              aria-label={t("Books.Page")}
-              onChange={(value) => {
-                const n = Number(value);
-                if (Number.isInteger(n) && n >= 1 && n <= doc.numPages) scrollToPage(n);
-              }}
-            />
-            <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-              / {doc.numPages}
-            </Text>
+          <Group gap={0} wrap="nowrap">
+            <Tooltip label={t("Books.PrevDiagram")}>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                disabled={!doc || !!busy}
+                onClick={() => void step(-1)}
+              >
+                <IconChevronUp size="1.1rem" />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label={t("Books.NextDiagram")}>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                disabled={!doc || !!busy}
+                onClick={() => void step(1)}
+              >
+                <IconChevronDown size="1.1rem" />
+              </ActionIcon>
+            </Tooltip>
           </Group>
-        )}
-        <Group gap={0} wrap="nowrap">
-          <Tooltip label={t("Books.ZoomOut")}>
-            <ActionIcon variant="subtle" color="gray" onClick={() => zoomTo(zoom / 1.2)}>
-              <IconZoomOut size="1rem" />
-            </ActionIcon>
-          </Tooltip>
-          <Menu position="bottom-end" withinPortal>
-            <Menu.Target>
-              <Tooltip label={t("Books.ZoomHelp")}>
-                <Button size="compact-xs" variant="subtle" color="gray" w={52} px={0}>
-                  {zoomPercent}%
-                </Button>
-              </Tooltip>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item onClick={() => zoomTo(1)}>{t("Books.FitWidth")}</Menu.Item>
-              <Menu.Item onClick={() => zoomTo(fitPageZoom)}>{t("Books.FitPage")}</Menu.Item>
-              <Menu.Item onClick={() => zoomTo(ACTUAL_SIZE / fitScale)}>100%</Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-          <Tooltip label={t("Books.ZoomIn")}>
-            <ActionIcon variant="subtle" color="gray" onClick={() => zoomTo(zoom * 1.2)}>
-              <IconZoomIn size="1rem" />
-            </ActionIcon>
-          </Tooltip>
         </Group>
+        <Divider orientation="vertical" />
+        <Group gap={6} wrap="nowrap" data-tour="book.tools">
+          <SegmentedControl
+            size="xs"
+            value={prefs.tool}
+            onChange={(value) => setPrefs({ ...prefs, tool: value as Tool })}
+            data={[
+              {
+                value: "select",
+                label: (
+                  <Tooltip label={t("Books.ToolSelect")}>
+                    <Center>
+                      <IconPointer size="0.95rem" />
+                    </Center>
+                  </Tooltip>
+                ),
+              },
+              {
+                value: "hand",
+                label: (
+                  <Tooltip label={t("Books.ToolHand")}>
+                    <Center>
+                      <IconHandStop size="0.95rem" />
+                    </Center>
+                  </Tooltip>
+                ),
+              },
+            ]}
+          />
+          <Divider orientation="vertical" />
+          {doc && (
+            <Group gap={4} wrap="nowrap">
+              <NumberInput
+                size="xs"
+                w={56}
+                min={1}
+                max={doc.numPages}
+                value={currentPage}
+                hideControls
+                aria-label={t("Books.Page")}
+                onChange={(value) => {
+                  const n = Number(value);
+                  if (Number.isInteger(n) && n >= 1 && n <= doc.numPages) scrollToPage(n);
+                }}
+              />
+              <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+                / {doc.numPages}
+              </Text>
+            </Group>
+          )}
+          <Group gap={0} wrap="nowrap">
+            <Tooltip label={t("Books.ZoomOut")}>
+              <ActionIcon variant="subtle" color="gray" onClick={() => zoomTo(zoom / 1.2)}>
+                <IconZoomOut size="1rem" />
+              </ActionIcon>
+            </Tooltip>
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <Tooltip label={t("Books.ZoomHelp")}>
+                  <Button size="compact-xs" variant="subtle" color="gray" w={52} px={0}>
+                    {zoomPercent}%
+                  </Button>
+                </Tooltip>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item onClick={() => zoomTo(1)}>{t("Books.FitWidth")}</Menu.Item>
+                <Menu.Item onClick={() => zoomTo(fitPageZoom)}>{t("Books.FitPage")}</Menu.Item>
+                <Menu.Item onClick={() => zoomTo(ACTUAL_SIZE / fitScale)}>100%</Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+            <Tooltip label={t("Books.ZoomIn")}>
+              <ActionIcon variant="subtle" color="gray" onClick={() => zoomTo(zoom * 1.2)}>
+                <IconZoomIn size="1rem" />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+        </Group>
+        <SectionHelp tour="book" size="sm" />
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
-            <ActionIcon variant="subtle" color="gray" aria-label={t("Books.More")}>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              aria-label={t("Books.More")}
+              data-tour="book.more"
+            >
               <IconDots size="1rem" />
             </ActionIcon>
           </Menu.Target>
@@ -969,7 +980,7 @@ function BookReader({ book, tabId }: { book: BookRef; tabId: string }) {
         />
       </Group>
 
-      <Box ref={viewRef} pos="relative" style={{ flex: 1, minHeight: 0 }}>
+      <Box ref={viewRef} pos="relative" style={{ flex: 1, minHeight: 0 }} data-tour="book.page">
         {error ? (
           <Alert color="red" m="xs">
             {t("Books.OpenError", { error })}

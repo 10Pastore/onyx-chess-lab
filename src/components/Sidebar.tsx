@@ -127,7 +127,7 @@ export function SideBar() {
       {/* Scrolls when the window is short or the font large, so no section is out of reach;
           Settings and the collapse button below always stay visible. */}
       <AppShellSection grow component={ScrollArea} type="auto" scrollbarSize={4} mih={0}>
-        <Stack gap={2} py="xs">
+        <Stack gap={2} py="xs" data-tour="home.sidebar">
           <NavbarAction
             icon={IconHome}
             label={t("SideBar.Home", "Home")}

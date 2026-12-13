@@ -10,6 +10,7 @@ import {
   Checkbox,
   Container,
   Group,
+  Menu,
   NumberInput,
   ScrollArea,
   Select,
@@ -29,6 +30,7 @@ import {
   IconArrowLeft,
   IconBook2,
   IconBrain,
+  IconDots,
   IconChevronDown,
   IconChevronRight,
   IconDownload,
@@ -101,6 +103,8 @@ import ReferenceSections, { groupReferenceVariants } from "./OpeningReferenceSec
 import {
   CreateRepertoireCard,
   ImportRepertoireCard,
+  NewRepertoireCard,
+  type NewRepertoireTab,
   OpeningConfigFields,
   type NewRepertoireInput,
 } from "./OpeningManageForms";
@@ -117,6 +121,7 @@ import {
   type OpeningImportDraft,
 } from "@/utils/openingImportDraft";
 import SectionHelp from "@/components/common/SectionHelp";
+import RepertoireGeneratorModal from "@/components/generator/RepertoireGeneratorModal";
 
 /** Repertoires with more lines start with each section's line list collapsed. */
 const MANAGE_LINES_EXPANDED_MAX = 150;
@@ -147,8 +152,13 @@ export default function OpeningDashboardPage() {
   const [consolidatingRepertoireId, setConsolidatingRepertoireId] = useState<string | null>(null);
   const navigate = useNavigate();
   const locationHash = useLocation({ select: (location) => location.hash });
-  const importCardRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useOpeningScrollRestoration("manage", locationHash !== "import");
+  const newRepertoireRef = useRef<HTMLDivElement>(null);
+  const newTabFromHash = (["create", "import", "generate"] as const).find(
+    (tab) => tab === locationHash,
+  );
+  const [newTab, setNewTab] = useState<NewRepertoireTab>(newTabFromHash ?? "create");
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+  const scrollRef = useOpeningScrollRestoration("manage", !newTabFromHash);
   const { documentDir } = useLoaderData({ from: "/training/openings" });
   const [areas, setAreas] = useAtom(trainingAreasAtom);
   const [, setTabs] = useAtom(tabsAtom);
@@ -201,10 +211,13 @@ export default function OpeningDashboardPage() {
   }, [feedback]);
 
   useEffect(() => {
-    if (locationHash !== "import") return;
+    // The library's "New repertoire" menu lands here on the matching tab of the card.
+    const tab = (["create", "import", "generate"] as const).find((item) => item === locationHash);
+    if (!tab) return;
+    setNewTab(tab);
     setExpandedRepertoires([]);
     const frame = requestAnimationFrame(() => {
-      importCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      newRepertoireRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     return () => cancelAnimationFrame(frame);
   }, [locationHash, setExpandedRepertoires]);
@@ -835,7 +848,16 @@ export default function OpeningDashboardPage() {
             </Text>
           </div>
           <Box ml="auto">
-            <SectionHelp section="openings" />
+            <SectionHelp
+              section="openings"
+              tour="openings-manage"
+              // Its steps point inside a repertoire: open the first one if all are closed.
+              onBeforeTour={
+                repertoires.length > 0 && expandedRepertoires.length === 0
+                  ? () => setExpandedRepertoires([repertoires[0].id])
+                  : undefined
+              }
+            />
           </Box>
         </Group>
 
@@ -850,21 +872,7 @@ export default function OpeningDashboardPage() {
           </Alert>
         )}
 
-        <CreateRepertoireCard
-          busy={busy && inspection === null}
-          onCreate={createRepertoireFromScratch}
-        />
-        <ImportRepertoireCard
-          key={importFormVersion}
-          cardRef={importCardRef}
-          busy={busy && inspection === null}
-          config={config}
-          onConfigChange={setConfig}
-          onSelectFile={selectImportFile}
-          notice={<PendingPgnNotice path={pendingImport.path} onClear={pendingImport.clear} />}
-        />
-
-        <div style={{ order: 1 }}>
+        <div data-tour="openings-manage.list">
           <Group justify="space-between" align="flex-end" wrap="wrap">
             <div>
               <Title order={3}>{t("Training.Copy.Myrepertoires.dee522b9", "My repertoires")}</Title>
@@ -876,116 +884,6 @@ export default function OpeningDashboardPage() {
                 )}{" "}
               </Text>
             </div>
-            <Stack gap="xs">
-              <Switch
-                label={t(
-                  "Training.Copy.Evaluategoodmovesoutsidethe.beca9e02",
-                  "Evaluate good moves outside the repertoire",
-                )}
-                description={t(
-                  "Training.Copy.Usesthereferenceenginewhen.01c86acc",
-                  "Uses the reference engine; when disabled, only repertoire moves are accepted.",
-                )}
-                checked={areas.openings.settings.evaluateOutsideRepertoire}
-                onChange={(event) =>
-                  setAreas((previous) => ({
-                    ...previous,
-                    openings: updateOpeningPracticeSettings(previous.openings, {
-                      evaluateOutsideRepertoire: event.currentTarget.checked,
-                    }),
-                  }))
-                }
-              />
-              <Switch
-                label={t(
-                  "Training.Copy.Askfordifficultyaftereach.a5c56b3e",
-                  "Ask for difficulty after each line",
-                )}
-                description={t(
-                  "Training.Copy.Turnthisofftocalculate.64fe2614",
-                  "Turn this off to calculate it automatically from mistakes and time.",
-                )}
-                checked={areas.openings.settings.askLineDifficulty}
-                onChange={(event) =>
-                  setAreas((previous) => ({
-                    ...previous,
-                    openings: updateOpeningPracticeSettings(previous.openings, {
-                      askLineDifficulty: event.currentTarget.checked,
-                    }),
-                  }))
-                }
-              />
-              <NumberInput
-                size="xs"
-                maw={260}
-                min={1}
-                max={30}
-                allowDecimal={false}
-                label={t("OpeningLearn.BatchSize", "New lines per Learn session")}
-                value={openingLearnBatchSize(areas.openings)}
-                onChange={(value) => {
-                  const size = Math.round(Number(value));
-                  if (!Number.isFinite(size) || size < 1) return;
-                  setAreas((previous) => ({
-                    ...previous,
-                    openings: updateOpeningPracticeSettings(previous.openings, {
-                      learnBatchSize: Math.min(30, size),
-                    }),
-                  }));
-                }}
-              />
-              <NumberInput
-                size="xs"
-                maw={260}
-                min={1}
-                max={MAX_OPENING_LEARN_RECALLS}
-                allowDecimal={false}
-                label={t("OpeningLearn.RecallCount", "Repetitions from memory to learn a line")}
-                description={t(
-                  "OpeningLearn.RecallCountDescription",
-                  "Flawless repetitions in a row; a mistake restarts the count.",
-                )}
-                value={openingLearnRecallCount(areas.openings)}
-                onChange={(value) => {
-                  const count = Math.round(Number(value));
-                  if (!Number.isFinite(count) || count < 1) return;
-                  setAreas((previous) => ({
-                    ...previous,
-                    openings: updateOpeningPracticeSettings(previous.openings, {
-                      learnRecallCount: Math.min(MAX_OPENING_LEARN_RECALLS, count),
-                    }),
-                  }));
-                }}
-              />
-              <NumberInput
-                size="xs"
-                maw={260}
-                min={0}
-                max={MAX_OPENING_LEARN_MOVE_DELAY_MS / 1000}
-                step={0.1}
-                decimalScale={1}
-                suffix=" s"
-                label={t("OpeningLearn.MoveDelay", "Pause between moves in Learn mode")}
-                description={t(
-                  "OpeningLearn.MoveDelayDescription",
-                  "How long the opponent's move stays before your move is shown.",
-                )}
-                value={openingLearnMoveDelay(areas.openings) / 1000}
-                onChange={(value) => {
-                  const seconds = Number(value);
-                  if (value === "" || !Number.isFinite(seconds) || seconds < 0) return;
-                  setAreas((previous) => ({
-                    ...previous,
-                    openings: updateOpeningPracticeSettings(previous.openings, {
-                      learnMoveDelayMs: Math.min(
-                        MAX_OPENING_LEARN_MOVE_DELAY_MS,
-                        Math.round(seconds * 1000),
-                      ),
-                    }),
-                  }));
-                }}
-              />
-            </Stack>
           </Group>
         </div>
 
@@ -1092,7 +990,16 @@ export default function OpeningDashboardPage() {
                             ) : (
                               <span />
                             )}
-                            <Group gap="xs">
+                            {/* Three tools in sight; the rest, with their names, in "⋯". */}
+                            <Group gap="xs" data-tour="openings-manage.repertoire">
+                              <Button
+                                size="xs"
+                                variant="light"
+                                leftSection={<IconPlus size={14} />}
+                                onClick={() => setVariantRepertoireId(repertoire.id)}
+                              >
+                                {t("OpeningManage.AddSection", "Add section")}
+                              </Button>
                               <Button
                                 size="xs"
                                 variant="light"
@@ -1100,36 +1007,6 @@ export default function OpeningDashboardPage() {
                                 onClick={() => setAdditionTarget({ repertoireId: repertoire.id })}
                               >
                                 {t("Repertoire.ImportInto", "Import into repertoire")}
-                              </Button>
-                              <Tooltip
-                                multiline
-                                maw={340}
-                                label={t(
-                                  "OpeningConsolidation.ButtonHint",
-                                  "Combine related imported sections into fewer sections with multiple lines, preserving matching progress.",
-                                )}
-                              >
-                                <Button
-                                  size="xs"
-                                  variant="default"
-                                  leftSection={<IconBook2 size={14} />}
-                                  onClick={() => setConsolidatingRepertoireId(repertoire.id)}
-                                >
-                                  {t("OpeningConsolidation.Action", "Consolidate sections")}
-                                </Button>
-                              </Tooltip>
-                              <Button
-                                size="xs"
-                                color="blue"
-                                variant="light"
-                                leftSection={<IconPlayerPlay size={14} />}
-                                onClick={() => openRepertoirePractice(repertoire)}
-                              >
-                                {" "}
-                                {t(
-                                  "Training.Copy.Practicerepertoire.da71a3f0",
-                                  "Practice repertoire",
-                                )}{" "}
                               </Button>
                               <Tooltip
                                 multiline
@@ -1148,42 +1025,62 @@ export default function OpeningDashboardPage() {
                                   {t("RepertoireDifficulty.Button", "Hard positions for me")}
                                 </Button>
                               </Tooltip>
-                              <Button
-                                size="xs"
-                                variant="default"
-                                leftSection={<IconDownload size={14} />}
-                                onClick={() => setExportingRepertoireId(repertoire.id)}
-                              >
-                                {" "}
-                                {t("Training.Copy.Exportcopy.ee83b2cd", "Export copy")}{" "}
-                              </Button>
-                              <Button
-                                size="xs"
-                                variant="default"
-                                leftSection={<IconSettings size={14} />}
-                                onClick={() => openRepertoireSettings(repertoire)}
-                              >
-                                {" "}
-                                {t("Training.Copy.Editrepertoire.c2627a86", "Edit repertoire")}{" "}
-                              </Button>
-                              <Button
-                                size="xs"
-                                color="red"
-                                variant="subtle"
-                                leftSection={<IconTrash size={14} />}
-                                onClick={() => setDeletingRepertoireId(repertoire.id)}
-                              >
-                                {t("OpeningManage.DeleteRepertoire", "Delete repertoire")}
-                              </Button>
-                              <Button
-                                size="xs"
-                                variant="light"
-                                leftSection={<IconPlus size={14} />}
-                                onClick={() => setVariantRepertoireId(repertoire.id)}
-                              >
-                                {" "}
-                                {t("OpeningManage.AddSection", "Add section")}{" "}
-                              </Button>
+                              <Menu position="bottom-end" withinPortal width={280}>
+                                <Menu.Target>
+                                  <ActionIcon
+                                    variant="default"
+                                    size={30}
+                                    aria-label={t("OpeningBrowser.MoreActions", "More actions")}
+                                  >
+                                    <IconDots size={16} />
+                                  </ActionIcon>
+                                </Menu.Target>
+                                <Menu.Dropdown>
+                                  <Menu.Item
+                                    leftSection={<IconPlayerPlay size={16} />}
+                                    onClick={() => openRepertoirePractice(repertoire)}
+                                  >
+                                    {t(
+                                      "Training.Copy.Practicerepertoire.da71a3f0",
+                                      "Practice repertoire",
+                                    )}
+                                  </Menu.Item>
+                                  <Menu.Item
+                                    leftSection={<IconBook2 size={16} />}
+                                    onClick={() => setConsolidatingRepertoireId(repertoire.id)}
+                                  >
+                                    <Text size="sm">
+                                      {t("OpeningConsolidation.Action", "Consolidate sections")}
+                                    </Text>
+                                    <Text size="xs" c="dimmed">
+                                      {t(
+                                        "OpeningConsolidation.ButtonHint",
+                                        "Combine related imported sections into fewer sections with multiple lines, preserving matching progress.",
+                                      )}
+                                    </Text>
+                                  </Menu.Item>
+                                  <Menu.Item
+                                    leftSection={<IconDownload size={16} />}
+                                    onClick={() => setExportingRepertoireId(repertoire.id)}
+                                  >
+                                    {t("Training.Copy.Exportcopy.ee83b2cd", "Export copy")}
+                                  </Menu.Item>
+                                  <Menu.Item
+                                    leftSection={<IconSettings size={16} />}
+                                    onClick={() => openRepertoireSettings(repertoire)}
+                                  >
+                                    {t("Training.Copy.Editrepertoire.c2627a86", "Edit repertoire")}
+                                  </Menu.Item>
+                                  <Menu.Divider />
+                                  <Menu.Item
+                                    color="red"
+                                    leftSection={<IconTrash size={16} />}
+                                    onClick={() => setDeletingRepertoireId(repertoire.id)}
+                                  >
+                                    {t("OpeningManage.DeleteRepertoire", "Delete repertoire")}
+                                  </Menu.Item>
+                                </Menu.Dropdown>
+                              </Menu>
                             </Group>
                           </Group>
                           <ScrollArea
@@ -1283,8 +1180,8 @@ export default function OpeningDashboardPage() {
                                                     <Badge color="orange" size="sm" variant="light">
                                                       {" "}
                                                       {t(
-                                                        "Training.Copy.Diff.b89aece8",
-                                                        "Diff.",
+                                                        "Training.Copy.Difficulty.902d807c",
+                                                        "Difficulty",
                                                       )}{" "}
                                                       {variantMetrics.difficulty}%
                                                     </Badge>
@@ -1306,52 +1203,11 @@ export default function OpeningDashboardPage() {
                                                       : ""}
                                                   </Text>
                                                 </div>
-                                                <Group gap="xs" wrap="nowrap">
-                                                  <ActionIcon
-                                                    aria-label={t(
-                                                      "Repertoire.ImportIntoVariant",
-                                                      "Import PGN into this section",
-                                                    )}
-                                                    onClick={() =>
-                                                      setAdditionTarget({
-                                                        repertoireId: repertoire.id,
-                                                        variantId: variant.id,
-                                                      })
-                                                    }
-                                                  >
-                                                    <IconUpload size={16} />
-                                                  </ActionIcon>
-                                                  <Tooltip
-                                                    label={t(
-                                                      "OpeningManage.DeleteSection",
-                                                      "Delete section",
-                                                    )}
-                                                  >
-                                                    <ActionIcon
-                                                      variant="subtle"
-                                                      color="red"
-                                                      aria-label={t(
-                                                        "OpeningManage.DeleteSection",
-                                                        "Delete section",
-                                                      )}
-                                                      onClick={() =>
-                                                        setDeletingVariantId(variant.id)
-                                                      }
-                                                    >
-                                                      <IconTrash size={16} />
-                                                    </ActionIcon>
-                                                  </Tooltip>
-                                                  <ActionIcon
-                                                    size="lg"
-                                                    variant="subtle"
-                                                    aria-label={t(
-                                                      "OpeningManage.ConfigureSection",
-                                                      "Configure section",
-                                                    )}
-                                                    onClick={() => openVariantSettings(variant)}
-                                                  >
-                                                    <IconSettings size={16} />
-                                                  </ActionIcon>
+                                                <Group
+                                                  gap="xs"
+                                                  wrap="nowrap"
+                                                  data-tour="openings-manage.section"
+                                                >
                                                   <Button
                                                     size="xs"
                                                     variant="default"
@@ -1409,6 +1265,58 @@ export default function OpeningDashboardPage() {
                                                       "Practice",
                                                     )}{" "}
                                                   </Button>
+                                                  <Menu position="bottom-end" withinPortal>
+                                                    <Menu.Target>
+                                                      <ActionIcon
+                                                        variant="subtle"
+                                                        color="gray"
+                                                        aria-label={t(
+                                                          "OpeningBrowser.MoreActions",
+                                                          "More actions",
+                                                        )}
+                                                      >
+                                                        <IconDots size={16} />
+                                                      </ActionIcon>
+                                                    </Menu.Target>
+                                                    <Menu.Dropdown>
+                                                      <Menu.Item
+                                                        leftSection={<IconUpload size={16} />}
+                                                        onClick={() =>
+                                                          setAdditionTarget({
+                                                            repertoireId: repertoire.id,
+                                                            variantId: variant.id,
+                                                          })
+                                                        }
+                                                      >
+                                                        {t(
+                                                          "Repertoire.ImportIntoVariant",
+                                                          "Import PGN into this section",
+                                                        )}
+                                                      </Menu.Item>
+                                                      <Menu.Item
+                                                        leftSection={<IconSettings size={16} />}
+                                                        onClick={() => openVariantSettings(variant)}
+                                                      >
+                                                        {t(
+                                                          "OpeningManage.ConfigureSection",
+                                                          "Configure section",
+                                                        )}
+                                                      </Menu.Item>
+                                                      <Menu.Divider />
+                                                      <Menu.Item
+                                                        color="red"
+                                                        leftSection={<IconTrash size={16} />}
+                                                        onClick={() =>
+                                                          setDeletingVariantId(variant.id)
+                                                        }
+                                                      >
+                                                        {t(
+                                                          "OpeningManage.DeleteSection",
+                                                          "Delete section",
+                                                        )}
+                                                      </Menu.Item>
+                                                    </Menu.Dropdown>
+                                                  </Menu>
                                                 </Group>
                                               </Group>
                                               <Droppable
@@ -1716,6 +1624,154 @@ export default function OpeningDashboardPage() {
             </Accordion>
           </DragDropContext>
         )}
+        <NewRepertoireCard
+          cardRef={newRepertoireRef}
+          tab={newTab}
+          onTabChange={setNewTab}
+          onGenerate={() => setGeneratorOpen(true)}
+          createForm={
+            <CreateRepertoireCard
+              busy={busy && inspection === null}
+              onCreate={createRepertoireFromScratch}
+            />
+          }
+          importForm={
+            <ImportRepertoireCard
+              key={importFormVersion}
+              busy={busy && inspection === null}
+              config={config}
+              onConfigChange={setConfig}
+              onSelectFile={selectImportFile}
+              notice={<PendingPgnNotice path={pendingImport.path} onClear={pendingImport.clear} />}
+            />
+          }
+        />
+        <RepertoireGeneratorModal
+          opened={generatorOpen}
+          onClose={() => setGeneratorOpen(false)}
+          startFen={INITIAL_FEN}
+          rootFen={INITIAL_FEN}
+          rootMoves={[]}
+          line={[{ fen: INITIAL_FEN }]}
+          documentDir={documentDir}
+          fromStart
+        />
+        {/* How every repertoire is trained: kept apart from managing them. */}
+        <Card withBorder padding="lg" data-tour="openings-manage.options">
+          <Title order={3} mb="sm">
+            {t("OpeningManage.Options", "Training options")}
+          </Title>
+          <Stack gap="xs">
+            <Switch
+              label={t(
+                "Training.Copy.Evaluategoodmovesoutsidethe.beca9e02",
+                "Evaluate good moves outside the repertoire",
+              )}
+              description={t(
+                "Training.Copy.Usesthereferenceenginewhen.01c86acc",
+                "Uses the reference engine; when disabled, only repertoire moves are accepted.",
+              )}
+              checked={areas.openings.settings.evaluateOutsideRepertoire}
+              onChange={(event) =>
+                setAreas((previous) => ({
+                  ...previous,
+                  openings: updateOpeningPracticeSettings(previous.openings, {
+                    evaluateOutsideRepertoire: event.currentTarget.checked,
+                  }),
+                }))
+              }
+            />
+            <Switch
+              label={t(
+                "Training.Copy.Askfordifficultyaftereach.a5c56b3e",
+                "Ask for difficulty after each line",
+              )}
+              description={t(
+                "Training.Copy.Turnthisofftocalculate.64fe2614",
+                "Turn this off to calculate it automatically from mistakes and time.",
+              )}
+              checked={areas.openings.settings.askLineDifficulty}
+              onChange={(event) =>
+                setAreas((previous) => ({
+                  ...previous,
+                  openings: updateOpeningPracticeSettings(previous.openings, {
+                    askLineDifficulty: event.currentTarget.checked,
+                  }),
+                }))
+              }
+            />
+            <NumberInput
+              size="xs"
+              maw={260}
+              min={1}
+              max={30}
+              allowDecimal={false}
+              label={t("OpeningLearn.BatchSize", "New lines per Learn session")}
+              value={openingLearnBatchSize(areas.openings)}
+              onChange={(value) => {
+                const size = Math.round(Number(value));
+                if (!Number.isFinite(size) || size < 1) return;
+                setAreas((previous) => ({
+                  ...previous,
+                  openings: updateOpeningPracticeSettings(previous.openings, {
+                    learnBatchSize: Math.min(30, size),
+                  }),
+                }));
+              }}
+            />
+            <NumberInput
+              size="xs"
+              maw={260}
+              min={1}
+              max={MAX_OPENING_LEARN_RECALLS}
+              allowDecimal={false}
+              label={t("OpeningLearn.RecallCount", "Repetitions from memory to learn a line")}
+              description={t(
+                "OpeningLearn.RecallCountDescription",
+                "Flawless repetitions in a row; a mistake restarts the count.",
+              )}
+              value={openingLearnRecallCount(areas.openings)}
+              onChange={(value) => {
+                const count = Math.round(Number(value));
+                if (!Number.isFinite(count) || count < 1) return;
+                setAreas((previous) => ({
+                  ...previous,
+                  openings: updateOpeningPracticeSettings(previous.openings, {
+                    learnRecallCount: Math.min(MAX_OPENING_LEARN_RECALLS, count),
+                  }),
+                }));
+              }}
+            />
+            <NumberInput
+              size="xs"
+              maw={260}
+              min={0}
+              max={MAX_OPENING_LEARN_MOVE_DELAY_MS / 1000}
+              step={0.1}
+              decimalScale={1}
+              suffix=" s"
+              label={t("OpeningLearn.MoveDelay", "Pause between moves in Learn mode")}
+              description={t(
+                "OpeningLearn.MoveDelayDescription",
+                "How long the opponent's move stays before your move is shown.",
+              )}
+              value={openingLearnMoveDelay(areas.openings) / 1000}
+              onChange={(value) => {
+                const seconds = Number(value);
+                if (value === "" || !Number.isFinite(seconds) || seconds < 0) return;
+                setAreas((previous) => ({
+                  ...previous,
+                  openings: updateOpeningPracticeSettings(previous.openings, {
+                    learnMoveDelayMs: Math.min(
+                      MAX_OPENING_LEARN_MOVE_DELAY_MS,
+                      Math.round(seconds * 1000),
+                    ),
+                  }),
+                }));
+              }}
+            />
+          </Stack>
+        </Card>
       </Stack>
 
       <Modal

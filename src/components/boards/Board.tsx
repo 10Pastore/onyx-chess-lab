@@ -1,5 +1,5 @@
 import type { DrawBrushes, DrawShape } from "@lichess-org/chessground/draw";
-import { ActionIcon, Box, Center, Group, Text, useMantineTheme } from "@mantine/core";
+import { ActionIcon, Box, Center, Group, Text, Tooltip, useMantineTheme } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconChevronRight } from "@tabler/icons-react";
 import {
@@ -751,6 +751,7 @@ function Board({
               flexWrap: "nowrap",
             }}
             gap="sm"
+            data-tour="board.board"
           >
             {showComments &&
               currentNode.annotations.length > 0 &&
@@ -776,16 +777,26 @@ function Board({
             >
               {!evalOpen && (
                 <Center h="100%" w="100%">
-                  <ActionIcon
-                    size="1rem"
-                    onClick={() => setEvalOpen(true)}
-                    onContextMenu={(e) => {
-                      setEvalOpen(true);
-                      e.preventDefault();
-                    }}
+                  <Tooltip
+                    position="right"
+                    label={t("Board.ShowEvalBar", "Show evaluation bar ({{key}})", {
+                      key: keyMap.TOGGLE_EVAL_BAR.keys.toUpperCase(),
+                    })}
                   >
-                    <IconChevronRight />
-                  </ActionIcon>
+                    <ActionIcon
+                      size="1rem"
+                      aria-label={t("Board.ShowEvalBar", "Show evaluation bar ({{key}})", {
+                        key: keyMap.TOGGLE_EVAL_BAR.keys.toUpperCase(),
+                      })}
+                      onClick={() => setEvalOpen(true)}
+                      onContextMenu={(e) => {
+                        setEvalOpen(true);
+                        e.preventDefault();
+                      }}
+                    >
+                      <IconChevronRight />
+                    </ActionIcon>
+                  </Tooltip>
                 </Center>
               )}
               {evalOpen && <EvalBar score={currentNode.score || null} orientation={orientation} />}

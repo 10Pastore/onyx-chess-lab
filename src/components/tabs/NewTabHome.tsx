@@ -50,6 +50,7 @@ import { FileIcon } from "@/components/files/FileIcon";
 import FirstSteps from "@/components/home/FirstSteps";
 import { useSetupStatus } from "@/hooks/useSetupStatus";
 import { getStats } from "@/components/files/opening";
+import SectionHelp from "@/components/common/SectionHelp";
 import { StartScreenControl } from "@/components/settings/StartScreenControl";
 import {
   activeTabAtom,
@@ -520,6 +521,7 @@ export default function NewTabHome({ id }: { id: string }) {
               {t("Home.Launch.OpenOn", "When Onyx opens:")}
             </Text>
             <StartScreenControl size="xs" />
+            <SectionHelp tour="home" size="sm" />
           </Group>
         </Group>
 
@@ -527,7 +529,7 @@ export default function NewTabHome({ id }: { id: string }) {
 
         <Grid gutter="md">
           <Grid.Col span={{ base: 12, md: 8 }}>
-            <div className={classes.hero}>
+            <div className={classes.hero} data-tour="home.board">
               <Group justify="space-between" wrap="nowrap" gap="xl" h="100%">
                 <Stack gap="md" justify="space-between" h="100%">
                   <div>
@@ -574,7 +576,7 @@ export default function NewTabHome({ id }: { id: string }) {
               </Group>
             </div>
           </Grid.Col>
-          <Grid.Col span={{ base: 12, md: 4 }}>
+          <Grid.Col span={{ base: 12, md: 4 }} data-tour="home.play">
             <Tile
               icon={IconPlayerPlay}
               color="green"
@@ -614,7 +616,7 @@ export default function NewTabHome({ id }: { id: string }) {
           </div>
         )}
 
-        <div>
+        <div data-tour="home.everything">
           <SectionTitle
             right={
               <Button

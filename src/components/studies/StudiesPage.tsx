@@ -404,37 +404,45 @@ export default function StudiesPage() {
             </Text>
           </div>
           <Group>
-            <Button
-              variant="default"
-              leftSection={<IconDownload size={16} />}
-              onClick={exportBackup}
-            >
-              {t("Studies.Backup", "Backup")}
-            </Button>
-            <Button
-              variant="default"
-              leftSection={<IconRestore size={16} />}
-              onClick={restoreBackup}
-            >
-              {t("Studies.RestoreBackup", "Restore backup")}
-            </Button>
-            <Button
-              variant="default"
-              leftSection={<IconTrash size={16} />}
-              onClick={() => setTrashOpened(true)}
-            >
-              {t("Studies.Trash", "Trash")} ({library.trash.length})
-            </Button>
+            {/* The trash and the backups: what keeps a study from being lost. */}
+            <Group gap="xs" data-tour="studies.safety">
+              <Button
+                variant="default"
+                leftSection={<IconTrash size={16} />}
+                onClick={() => setTrashOpened(true)}
+              >
+                {t("Studies.Trash", "Trash")} ({library.trash.length})
+              </Button>
+              <Menu position="bottom-end" withinPortal>
+                <Menu.Target>
+                  <ActionIcon
+                    variant="default"
+                    size="lg"
+                    aria-label={t("Studies.More", "More options")}
+                  >
+                    <IconDots size={16} />
+                  </ActionIcon>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item leftSection={<IconDownload size={14} />} onClick={exportBackup}>
+                    {t("Studies.Backup", "Backup")}
+                  </Menu.Item>
+                  <Menu.Item leftSection={<IconRestore size={14} />} onClick={restoreBackup}>
+                    {t("Studies.RestoreBackup", "Restore backup")}
+                  </Menu.Item>
+                </Menu.Dropdown>
+              </Menu>
+            </Group>
             <Button leftSection={<IconPlus size={16} />} onClick={() => setCreateOpened(true)}>
               {t("Studies.Create", "New study")}
             </Button>
-            <SectionHelp section="studies" />
+            <SectionHelp section="studies" tour="studies" />
           </Group>
         </Group>
         {message && <Alert color={message.color}>{message.text}</Alert>}
 
         <SimpleGrid cols={{ base: 1, md: 3 }} spacing="md" style={{ flex: 1, minHeight: 0 }}>
-          <Paper withBorder p="sm" style={{ minHeight: 0 }}>
+          <Paper withBorder p="sm" style={{ minHeight: 0 }} data-tour="studies.library">
             <Stack h="100%">
               <Text fw={600}>{t("Studies.Library", "Library")}</Text>
               <ScrollArea flex={1} offsetScrollbars>
@@ -528,7 +536,7 @@ export default function StudiesPage() {
             </Stack>
           </Paper>
 
-          <Paper withBorder p="sm" style={{ minHeight: 0 }}>
+          <Paper withBorder p="sm" style={{ minHeight: 0 }} data-tour="studies.chapters">
             <Stack h="100%">
               <Group justify="space-between">
                 <Text fw={600}>{selectedStudy?.name ?? t("Studies.Chapters", "Chapters")}</Text>
@@ -683,7 +691,7 @@ export default function StudiesPage() {
             </Stack>
           </Paper>
 
-          <Paper withBorder p="lg" style={{ minHeight: 0 }}>
+          <Paper withBorder p="lg" style={{ minHeight: 0 }} data-tour="studies.training">
             <Stack>
               <IconNotebook size={42} color="var(--mantine-color-dimmed)" />
               <Title order={3}>

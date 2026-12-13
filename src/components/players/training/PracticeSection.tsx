@@ -24,7 +24,7 @@ import {
   gamePlayer2SettingsAtom,
   tabsAtom,
 } from "@/state/atoms";
-import { clampMaiaElo, MAIA_ELO_MAX } from "@/utils/humanBots";
+import { HUMAN_BOT_PROFILES, type HumanBotProfile } from "@/utils/humanBots";
 import {
   type PracticeKind,
   type PracticePosition,
@@ -33,15 +33,27 @@ import {
 import type { PlayerEngineAnalysis } from "@/utils/playerAnalysis";
 import type { ProfileGame } from "@/utils/players/profileGames";
 import { launchTrainingPosition } from "@/utils/trainingLaunch";
+import { BotModelLine, useBotModel } from "../../boards/BotModelLine";
 import { DEFAULT_TIME_CONTROL } from "../../boards/OpponentForm";
 import { EngineAnalysisButton, EngineBadge, formatDay } from "../common";
-import { EmptyState, SectionHeader, usePreparationEngines } from "../preparation/common";
+import { EmptyState, SectionHeader } from "../preparation/common";
 
 const MAX_ROWS = 30;
 
 /**
- * Conversion and defense practice (I-21): play again, against Maia at the level of that game's
- * opponent, the positions where the player was clearly better and did not win, or clearly worse.
+ * The catalogue bot nearest to the opponent of that game. It plays with the human model of the
+ * games (DSC when installed, at its calibrated rating; Maia 3 otherwise), like the practical
+ * opponent of the endgame trainer, and DSC builds its history from the starting position.
+ */
+function practiceBot(position: PracticePosition): HumanBotProfile {
+  const elo = position.game.opponentElo ?? position.game.playerElo ?? 1500;
+  return [...HUMAN_BOT_PROFILES].sort((a, b) => Math.abs(a.elo - elo) - Math.abs(b.elo - elo))[0];
+}
+
+/**
+ * Conversion and defense practice (I-21): play again, against the catalog human bot nearest to that
+ * game's opponent, the positions where the player was clearly better and did not win, or clearly
+ * worse.
  */
 export default function PracticeSection({
   engine,
@@ -56,7 +68,7 @@ export default function PracticeSection({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { maia } = usePreparationEngines();
+  const botModel = useBotModel(null);
   const [kind, setKind] = useState<PracticeKind>(initialKind);
   const setPlayer1 = useSetAtom(gamePlayer1SettingsAtom);
   const setPlayer2 = useSetAtom(gamePlayer2SettingsAtom);
@@ -70,9 +82,8 @@ export default function PracticeSection({
   const rows = summary ? summary[kind] : [];
 
   async function play(position: PracticePosition) {
-    if (!maia) return;
+    if (!botModel) return;
     const userColor = position.game.isWhite ? "white" : "black";
-    const elo = clampMaiaElo(position.game.opponentElo ?? position.game.playerElo ?? 1500);
     setInputColor(userColor);
     setPlayer1({
       type: "human",
@@ -82,11 +93,10 @@ export default function PracticeSection({
       incrementUnit: "s",
     });
     setPlayer2({
-      type: "engine",
-      engine: maia,
-      go: { t: "Depth", c: 1 },
-      presetId: "custom",
-      targetElo: Math.min(elo, MAIA_ELO_MAX),
+      type: "humanBot",
+      engine: null,
+      profileId: practiceBot(position).id,
+      humanTiming: false,
       timeControl: DEFAULT_TIME_CONTROL,
       timeUnit: "m",
       incrementUnit: "s",
@@ -115,13 +125,15 @@ export default function PracticeSection({
         title={t("Practice.Title", "Conversion and defense")}
         description={t(
           "Practice.Description",
-          "Your own positions to play again against Maia at the level of that game's opponent: where you were clearly better (+1.5) and did not win, to convert; where you were clearly worse (−1.5), to defend.",
+          "Your own positions to play again against a human bot at the level of that game's opponent: where you were clearly better (+1.5) and did not win, to convert; where you were clearly worse (−1.5), to defend.",
         )}
         right={summary ? <EngineBadge games={summary.analyzedGames} /> : undefined}
       />
-      {!maia && (
+      {botModel ? (
+        <BotModelLine selected={null} />
+      ) : (
         <MaiaRequiredAlert>
-          {t("Practice.NoMaia", "Practice needs Maia 3, from Engines.")}
+          {t("Practice.NoMaia", "Practice needs DSC or Maia 3, from Engines.")}
         </MaiaRequiredAlert>
       )}
       {!summary || summary.analyzedGames === 0 ? (
@@ -239,11 +251,11 @@ export default function PracticeSection({
                           <Button
                             size="compact-xs"
                             leftSection={<IconPlayerPlay size={12} />}
-                            disabled={!maia}
+                            disabled={!botModel}
                             onClick={() => void play(position)}
                           >
-                            {t("Practice.Play", "Play vs Maia {{elo}}", {
-                              elo: clampMaiaElo(position.game.opponentElo ?? 1500),
+                            {t("Practice.Play", "Play vs human bot {{elo}}", {
+                              elo: practiceBot(position).elo,
                             })}
                           </Button>
                         </Group>
@@ -257,7 +269,7 @@ export default function PracticeSection({
           <Text size="xs" c="dimmed">
             {t(
               "Practice.Honest",
-              "Maia plays like a human of that rating, not the real opponent; its scale is that of Lichess.",
+              "The bot plays like a person of that rating, not like the real opponent, on the Lichess scale.",
             )}
           </Text>
         </>

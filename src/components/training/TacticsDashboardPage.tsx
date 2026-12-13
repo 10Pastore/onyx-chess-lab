@@ -89,7 +89,7 @@ export default function TacticsDashboardPage() {
     await navigate({ to: "/" });
     await createTab({
       tab: {
-        name: trainingT("Training.Copy.Tacticstraining.8816b222", "Tactics training"),
+        name: trainingT("Tactics.PuzzleDb.Trainer", "Puzzle trainer"),
         type: "puzzles",
       },
       setTabs,

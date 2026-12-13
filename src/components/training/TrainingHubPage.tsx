@@ -21,8 +21,8 @@ const getCards = (trainingT: typeof i18n.t = i18n.t) => [
     key: "tactics",
     title: trainingT("Training.Copy.Tactics.d106ed17", "Tactics"),
     description: trainingT(
-      "Training.Copy.Practiceyourtacticssetsand.5abdfdd9",
-      "Practice your tactics sets and improve your decisions on the board.",
+      "Training.Hub.Tactics.Desc",
+      "Puzzle trainer with your Lichess database, your own sets and spaced review.",
     ),
     icon: IconPuzzle,
     color: "orange",
@@ -32,8 +32,8 @@ const getCards = (trainingT: typeof i18n.t = i18n.t) => [
     key: "openings",
     title: trainingT("Training.Copy.Openings.fb68d331", "Openings"),
     description: trainingT(
-      "Training.Copy.Createimportandpracticeyour.23a91199",
-      "Create, import, and practice your opening repertoires.",
+      "Training.Hub.Openings.Desc",
+      "Create, import or generate repertoires and practice them until you know them by heart.",
     ),
     icon: IconBook2,
     color: "blue",
@@ -43,8 +43,8 @@ const getCards = (trainingT: typeof i18n.t = i18n.t) => [
     key: "endgames",
     title: trainingT("Training.Copy.Endgames.6f6de6ac", "Endgames"),
     description: trainingT(
-      "Training.Copy.Practiceendgamepositionsagainstan.a8b01ee6",
-      "Practice endgame positions against an engine or bot.",
+      "Training.Hub.Endgames.Desc",
+      "Positions by theme and basic mates, against the perfect defense or a human bot.",
     ),
     icon: IconChess,
     color: "teal",
@@ -86,7 +86,9 @@ export default function TrainingHubPage() {
                   <Group justify="space-between" align="flex-start">
                     <Icon size={42} stroke={1.5} color={`var(--mantine-color-${color}-6)`} />
                     <Badge color={color} variant="light">
-                      {count} {count === 1 ? "set" : "sets"}
+                      {key === "openings"
+                        ? trainingT("Training.Hub.Repertoires", "{{count}} repertoires", { count })
+                        : trainingT("Training.Hub.Sets", "{{count}} sets", { count })}
                     </Badge>
                   </Group>
                   <div>

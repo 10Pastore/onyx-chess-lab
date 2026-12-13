@@ -1,6 +1,7 @@
 import { Paper } from "@mantine/core";
 import { useSetAtom } from "jotai";
 import type { Player } from "@/bindings";
+import { useTranslation } from "react-i18next";
 import PlayerCardView from "@/components/players/PlayerCardView";
 import { usePlayerCards } from "@/components/players/usePlayerCards";
 import { playerCardSelectionAtom, sourceKey } from "@/state/playerCards";
@@ -10,13 +11,14 @@ import { playerCardSelectionAtom, sourceKey } from "@/state/playerCards";
  * has this record, that card is shown (with its aliases); otherwise it can be saved from here.
  */
 function PlayerCard({ player, file }: { player: Player; file: string }) {
+  const { t } = useTranslation();
   const cards = usePlayerCards();
   const setSelection = useSetAtom(playerCardSelectionAtom);
   const source = {
     databasePath: file,
     databaseTitle: file.split(/[\\/]/).at(-1) || file,
     playerId: player.id,
-    playerName: player.name || "Unknown",
+    playerName: player.name || t("Common.Unknown", "Unknown"),
   };
   const key = sourceKey(source);
   const saved = cards.savedCards.find((card) =>

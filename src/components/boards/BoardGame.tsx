@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Checkbox,
+  Collapse,
   Divider,
   Group,
   Loader,
@@ -15,6 +16,7 @@ import {
   Stack,
   Text,
   Tooltip,
+  UnstyledButton,
 } from "@mantine/core";
 import { Modal } from "@/components/common/Modal";
 import { useToggle } from "@mantine/hooks";
@@ -31,6 +33,8 @@ import {
   IconTrophy,
   IconX,
   IconZoomCheck,
+  IconChevronDown,
+  IconChevronRight,
 } from "@tabler/icons-react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -166,6 +170,7 @@ import BotGameSetup, { type UserColor } from "./BotGameSetup";
 import { GuidedPlayPanel, useGuidedPlay } from "./GuidedPlay";
 import RatedGameSelector, { formatPlayerRating } from "./RatedGameSelector";
 import HumanBotMeasurementsPanel from "./HumanBotMeasurementsPanel";
+import SectionHelp from "../common/SectionHelp";
 import BotLeaguePanel from "./BotLeaguePanel";
 import { ModelGameBatchProgress, ModelGameBatchSetup } from "./ModelGameBatchPanel";
 import ModelGameExperimentHistory from "./ModelGameExperimentHistory";
@@ -282,6 +287,7 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
   const [selectedPiece, setSelectedPiece] = useState<Piece | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   const [manualSetup, setManualSetup] = useState(false);
+  const [measurementsOpened, setMeasurementsOpened] = useState(false);
   const [isAborting, setIsAborting] = useState(false);
   const [humanHasMoved, setHumanHasMoved] = useState(false);
   const [batchActionBusy, setBatchActionBusy] = useState(false);
@@ -2301,6 +2307,22 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
       </Portal>
       <PanelHeader zone="tools">
         <PanelTitle>{generatorMode ? t("ModelGame.Title") : t("Panels.Game", "Game")}</PanelTitle>
+        {gameState === "settingUp" && !inTournament && (
+          <Box ml="auto">
+            {generatorMode ? (
+              <SectionHelp tour="generator" size="sm" />
+            ) : (
+              <SectionHelp
+                tour="play"
+                size="sm"
+                // Its steps are those of the bot setup: leave the manual one if it is open.
+                onBeforeTour={
+                  setupBotMatch && manualSetup ? () => setManualSetup(false) : undefined
+                }
+              />
+            )}
+          </Box>
+        )}
       </PanelHeader>
       <Portal target="#panel-tools">
         <Paper withBorder shadow="sm" p="md" h="100%">
@@ -2315,8 +2337,8 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
                       value={logsColor}
                       onChange={(value) => setLogsColor(value as "white" | "black")}
                       data={[
-                        { value: "white", label: "White" },
-                        { value: "black", label: "Black" },
+                        { value: "white", label: t("Fen.White", "White") },
+                        { value: "black", label: t("Fen.Black", "Black") },
                       ]}
                     />
                   ) : (
@@ -2365,7 +2387,7 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
                   <ScrollArea style={{ flex: 1 }} offsetScrollbars>
                     <Stack>
                       {generatorMode && (
-                        <Paper withBorder p="sm">
+                        <Paper withBorder p="sm" data-tour="generator.start">
                           <Stack gap="xs">
                             <Group justify="space-between" align="flex-start" wrap="nowrap">
                               <div>
@@ -2447,9 +2469,9 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
                               {generatorMode
                                 ? t("Fen.White", "White")
                                 : match(inputColor)
-                                    .with("white", () => "White")
-                                    .with("random", () => "Random")
-                                    .with("black", () => "Black")
+                                    .with("white", () => t("Fen.White", "White"))
+                                    .with("random", () => t("HumanBots.Setup.Random", "Random"))
+                                    .with("black", () => t("Fen.Black", "Black"))
                                     .exhaustive()}
                             </Text>
                             {generatorMode ? (
@@ -2475,13 +2497,13 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
                               {generatorMode
                                 ? t("Fen.Black", "Black")
                                 : match(inputColor)
-                                    .with("white", () => "Black")
-                                    .with("random", () => "Random")
-                                    .with("black", () => "White")
+                                    .with("white", () => t("Fen.Black", "Black"))
+                                    .with("random", () => t("HumanBots.Setup.Random", "Random"))
+                                    .with("black", () => t("Fen.White", "White"))
                                     .exhaustive()}
                             </Text>
                           </Group>
-                          <Box flex={1}>
+                          <Box flex={1} data-tour="generator.players">
                             <Group style={{ alignItems: "start" }}>
                               <OpponentForm
                                 sameTimeControl={sameTimeControl}
@@ -2543,10 +2565,26 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
                           {!generatorMode && (
                             <>
                               {!botSetupActive && <Divider variant="dashed" />}
-                              <HumanBotHistoryPanel />
-
+                              <div data-tour="play.history">
+                                <HumanBotHistoryPanel />
+                              </div>
                               <Divider variant="dashed" />
-                              <HumanBotMeasurementsPanel />
+                              {/* Data for calibrating the bots: out of the way until asked for. */}
+                              <UnstyledButton onClick={() => setMeasurementsOpened((o) => !o)}>
+                                <Group gap={4}>
+                                  {measurementsOpened ? (
+                                    <IconChevronDown size={14} />
+                                  ) : (
+                                    <IconChevronRight size={14} />
+                                  )}
+                                  <Text size="sm" c="dimmed">
+                                    {t("HumanBots.Measurements", "Calibration measurements")}
+                                  </Text>
+                                </Group>
+                              </UnstyledButton>
+                              <Collapse in={measurementsOpened}>
+                                <HumanBotMeasurementsPanel />
+                              </Collapse>
                             </>
                           )}
                         </Stack>

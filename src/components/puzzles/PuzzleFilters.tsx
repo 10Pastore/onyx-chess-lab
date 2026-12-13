@@ -101,6 +101,8 @@ export default function PuzzleFilters({
         <RangeSlider
           min={400}
           my="md"
+          // Room for the end labels, centred on their marks, so they do not overflow the panel.
+          mx="md"
           max={3200}
           step={50}
           minRange={100}

@@ -4,7 +4,13 @@ import { useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { dismissHintAtom, type HintId, hintReady, seenHintsAtom } from "@/state/hints";
+import {
+  dismissHintAtom,
+  type HintId,
+  hintReady,
+  seenHintsAtom,
+  toursBusyAtom,
+} from "@/state/hints";
 
 /**
  * A small card next to a control, shown the first time it matters (`when`), until dismissed.
@@ -31,7 +37,8 @@ export default function FirstTimeHint({
   const navigate = useNavigate();
   const seen = useAtomValue(seenHintsAtom);
   const dismiss = useSetAtom(dismissHintAtom);
-  const opened = when && hintReady(seen, id);
+  const toursBusy = useAtomValue(toursBusyAtom) > 0;
+  const opened = when && hintReady(seen, id) && !toursBusy;
 
   return (
     <Popover

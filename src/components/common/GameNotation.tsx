@@ -63,6 +63,7 @@ function GameNotation({
   /** The caller shows <NotationZoneHeader> in the panel header instead of the inner bar. */
   headerless?: boolean;
 }) {
+  const { t } = useTranslation();
   const store = useContext(TreeStateContext)!;
   const currentFen = useStore(store, (s) => s.currentNode().fen);
   const copyPgn = useStore(store, (s) => s.copyPgn);
@@ -148,10 +149,10 @@ function GameNotation({
                     <br />
                     <Text span fs="italic">
                       {headers.result === "1/2-1/2"
-                        ? "Draw"
+                        ? t("Notation.Result.Draw", "Draw")
                         : headers.result === "1-0"
-                          ? "White wins"
-                          : "Black wins"}
+                          ? t("Notation.Result.WhiteWins", "White wins")
+                          : t("Notation.Result.BlackWins", "Black wins")}
                     </Text>
                   </Text>
                 )}

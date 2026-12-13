@@ -183,7 +183,7 @@ export default function TournamentsPage() {
             {t("Tournaments.New", "New tournament")}
           </Button>
         </Stack>
-        <ScrollArea style={{ flex: 1 }} offsetScrollbars px="md">
+        <ScrollArea style={{ flex: 1 }} offsetScrollbars px="md" data-tour="tournaments.list">
           <Stack gap="md" pb="md">
             <UnstyledButton
               className={cx(classes.item, { [classes.active]: selected === null })}

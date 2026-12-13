@@ -31,7 +31,7 @@ import {
 } from "@/utils/puzzleSession";
 import { loadTacticsExercise, type TacticsLoadedExercise } from "@/utils/tacticsTraining";
 import { blindForExercise } from "@/utils/tacticsVisualization";
-import type { TacticsSet } from "@/utils/trainingAreas";
+import { getTacticsSetSize, type TacticsSet } from "@/utils/trainingAreas";
 import { GuidedTacticsBoard, type TacticsVisualization } from "./TacticsBoards";
 
 /**
@@ -44,9 +44,13 @@ type Order = "set" | "shuffle" | "rating";
 type Visual = "normal" | "noPieces" | "blind";
 type Phase = "setup" | "running" | "over";
 
-const bestScoresAtom = atomWithStorage<Record<string, number>>("tactics-rush-best", {}, undefined, {
-  getOnInit: true,
-});
+/** Best score per set and format, keyed `${setId}:${format}`. */
+export const rushBestScoresAtom = atomWithStorage<Record<string, number>>(
+  "tactics-rush-best",
+  {},
+  undefined,
+  { getOnInit: true },
+);
 
 /** Rating written in the title of exercises made from Lichess puzzles ("Lichess abc · 1834"). */
 function ratingOf(title: string | undefined): number | null {
@@ -73,15 +77,18 @@ export default function SetRushSession({
   onClose,
   setId,
   set,
+  initialFormat,
 }: {
   opened: boolean;
   onClose: () => void;
   setId: string;
   set: TacticsSet;
+  /** The format picked in the menu that opened it; the setup starts with it selected. */
+  initialFormat?: RushFormat;
 }) {
   const { t: trainingT } = useTrainingTranslation();
   const areas = useAtomValue(trainingAreasAtom);
-  const [bestScores, setBestScores] = useAtom(bestScoresAtom);
+  const [bestScores, setBestScores] = useAtom(rushBestScoresAtom);
   const [phase, setPhase] = useState<Phase>("setup");
   const [format, setFormat] = useState<RushFormat>("storm");
   const [stormSeconds, setStormSeconds] = useState("180");
@@ -101,7 +108,8 @@ export default function SetRushSession({
   const [newBest, setNewBest] = useState(false);
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const total = set.exerciseIds.length;
+  // Sets read from a PGN file keep no exercise ids: their size is the file's record count.
+  const total = getTacticsSetSize(set);
   const canRun = set.config.validationMode !== "engine";
   const ratings = useMemo(
     () => set.exerciseIds.map((id) => ratingOf(areas.tactics.exercises[id]?.title)),
@@ -114,8 +122,10 @@ export default function SetRushSession({
     if (!opened) {
       setPhase("setup");
       if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    } else if (initialFormat) {
+      setFormat(initialFormat);
     }
-  }, [opened]);
+  }, [opened, initialFormat]);
 
   // Streak climbs in difficulty when the set knows its ratings.
   useEffect(() => {
@@ -311,6 +321,11 @@ export default function SetRushSession({
               { count: total },
             )}
           </Text>
+          {canRun && total === 0 && (
+            <Alert color="yellow">
+              {trainingT("Tactics.Rush.Empty", "This set has no exercises yet.")}
+            </Alert>
+          )}
           {!canRun && (
             <Alert color="yellow">
               {trainingT(

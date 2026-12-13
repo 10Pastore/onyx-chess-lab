@@ -1,9 +1,9 @@
 import {
+  Accordion,
   ActionIcon,
   Alert,
   Badge,
   Button,
-  Divider,
   Group,
   NumberInput,
   Paper,
@@ -46,7 +46,7 @@ export function ModelGameBatchSetup({
     setSettings((previous) => ({ ...previous, ...values }));
 
   return (
-    <Paper withBorder p="sm">
+    <Paper withBorder p="sm" data-tour="generator.batch">
       <Stack gap="sm">
         <Switch
           checked={settings.enabled}
@@ -108,58 +108,69 @@ export function ModelGameBatchSetup({
               )}
             />
 
-            <Divider label={t("ModelGame.Batch.Resources", "Scheduling and resource budgets")} />
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              <NumberInput
-                label={t("ModelGame.Batch.Concurrency", "Requested concurrency")}
-                min={1}
-                max={32}
-                value={settings.concurrency}
-                onChange={(value) =>
-                  update({
-                    concurrency: Math.min(32, positiveInteger(value, settings.concurrency)),
-                  })
-                }
-              />
-              <NumberInput
-                label={t("ModelGame.Batch.Retries", "Retries per game")}
-                min={0}
-                max={5}
-                value={settings.maxRetries}
-                onChange={(value) =>
-                  update({
-                    maxRetries:
-                      typeof value === "number" && Number.isFinite(value)
-                        ? Math.max(0, Math.min(5, Math.trunc(value)))
-                        : settings.maxRetries,
-                  })
-                }
-              />
-              <NumberInput
-                label={t("ModelGame.Batch.CpuBudget", "CPU thread budget")}
-                min={1}
-                max={1024}
-                value={settings.maxCpuThreads}
-                onChange={(value) =>
-                  update({ maxCpuThreads: positiveInteger(value, settings.maxCpuThreads) })
-                }
-              />
-              <NumberInput
-                label={t("ModelGame.Batch.MemoryBudget", "Hash memory budget (MB)")}
-                min={1}
-                max={1_048_576}
-                value={settings.maxMemoryMb}
-                onChange={(value) =>
-                  update({ maxMemoryMb: positiveInteger(value, settings.maxMemoryMb) })
-                }
-              />
-            </SimpleGrid>
-            <Text size="xs" c="dimmed">
-              {t(
-                "ModelGame.Batch.Resources.Desc",
-                "Chess Lab lowers concurrency when the combined Threads or Hash requested by active games would exceed these budgets. Hash is a scheduling estimate, not a hard limit on total process or GPU memory.",
-              )}
-            </Text>
+            {/* Concurrency and budgets: the defaults suit almost everyone. */}
+            <Accordion variant="contained" radius="md">
+              <Accordion.Item value="resources">
+                <Accordion.Control>
+                  <Text size="sm">
+                    {t("ModelGame.Batch.Resources", "Scheduling and resource budgets")}
+                  </Text>
+                </Accordion.Control>
+                <Accordion.Panel>
+                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    <NumberInput
+                      label={t("ModelGame.Batch.Concurrency", "Requested concurrency")}
+                      min={1}
+                      max={32}
+                      value={settings.concurrency}
+                      onChange={(value) =>
+                        update({
+                          concurrency: Math.min(32, positiveInteger(value, settings.concurrency)),
+                        })
+                      }
+                    />
+                    <NumberInput
+                      label={t("ModelGame.Batch.Retries", "Retries per game")}
+                      min={0}
+                      max={5}
+                      value={settings.maxRetries}
+                      onChange={(value) =>
+                        update({
+                          maxRetries:
+                            typeof value === "number" && Number.isFinite(value)
+                              ? Math.max(0, Math.min(5, Math.trunc(value)))
+                              : settings.maxRetries,
+                        })
+                      }
+                    />
+                    <NumberInput
+                      label={t("ModelGame.Batch.CpuBudget", "CPU thread budget")}
+                      min={1}
+                      max={1024}
+                      value={settings.maxCpuThreads}
+                      onChange={(value) =>
+                        update({ maxCpuThreads: positiveInteger(value, settings.maxCpuThreads) })
+                      }
+                    />
+                    <NumberInput
+                      label={t("ModelGame.Batch.MemoryBudget", "Hash memory budget (MB)")}
+                      min={1}
+                      max={1_048_576}
+                      value={settings.maxMemoryMb}
+                      onChange={(value) =>
+                        update({ maxMemoryMb: positiveInteger(value, settings.maxMemoryMb) })
+                      }
+                    />
+                  </SimpleGrid>
+                  <Text size="xs" c="dimmed">
+                    {t(
+                      "ModelGame.Batch.Resources.Desc",
+                      "Chess Lab lowers concurrency when the combined Threads or Hash requested by active games would exceed these budgets. Hash is a scheduling estimate, not a hard limit on total process or GPU memory.",
+                    )}
+                  </Text>
+                </Accordion.Panel>
+              </Accordion.Item>
+            </Accordion>
           </>
         )}
       </Stack>

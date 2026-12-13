@@ -1,28 +1,33 @@
 import {
-  Accordion,
   ActionIcon,
   Alert,
   Badge,
   Button,
-  Divider,
+  Collapse,
   Group,
+  Menu,
   Paper,
   Portal,
   ScrollArea,
   Select,
+  SimpleGrid,
   Stack,
   Text,
   Tooltip,
 } from "@mantine/core";
 import { useSessionStorage } from "@mantine/hooks";
 import {
-  IconFlame,
-  IconPlus,
-  IconSettings,
-  IconTrash,
-  IconX,
-  IconZoomCheck,
   IconBookmarkPlus,
+  IconBulb,
+  IconChevronDown,
+  IconChevronUp,
+  IconDots,
+  IconDownload,
+  IconEye,
+  IconFilter,
+  IconPlayerTrackNext,
+  IconTrash,
+  IconZoomCheck,
 } from "@tabler/icons-react";
 import { isNormal, makeSquare, makeUci, parseUci } from "chessops";
 import { parseFen } from "chessops/fen";
@@ -77,6 +82,7 @@ import { createTab } from "@/utils/tabs";
 import { defaultTree } from "@/utils/treeReducer";
 import ChallengeHistory from "../common/ChallengeHistory";
 import ConfirmModal from "../common/ConfirmModal";
+import SectionHelp from "../common/SectionHelp";
 import GameNotation from "../common/GameNotation";
 import MoveControls from "../common/MoveControls";
 import { TreeStateContext } from "../common/TreeStateContext";
@@ -89,6 +95,20 @@ import PuzzleModePanel from "./PuzzleModePanel";
 import SavePuzzleToSetModal from "./SavePuzzleToSetModal";
 
 const isRated = (mode: PuzzleMode) => mode === "free" || mode === "countdown";
+
+/** One figure of the session strip: a small label over its value. */
+function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <Stack gap={0} align="center">
+      <Text size="xs" c="dimmed">
+        {label}
+      </Text>
+      <Text fw={700} c={color}>
+        {value}
+      </Text>
+    </Stack>
+  );
+}
 
 function Puzzles({ id }: { id: string }) {
   const { t } = useTranslation();
@@ -470,6 +490,78 @@ function Puzzles({ id }: { id: string }) {
   const tacticalRating = review?.rating;
   const ratingProvisional = !tacticalRating || tacticalRating.deviation >= PROVISIONAL_DEVIATION;
 
+  /** Progressive hint: a circle on the piece, then the arrow of the move, then nothing. */
+  function showHint() {
+    solutionAbortRef.current?.abort();
+    setIsPlayingSolution(false);
+    const abortController = new AbortController();
+    solutionAbortRef.current = abortController;
+    const curPuzzle = puzzles[currentPuzzle];
+
+    if (curPuzzle.completion === "incomplete") {
+      changeCompletion("incorrect");
+    }
+
+    if (currentlyOnLastMoveOrNoLastMove()) return;
+
+    const nextMove = nextMoveUci();
+    if (!nextMove) return;
+
+    const from = makeSquare(nextMove.from);
+    const to = makeSquare(nextMove.to);
+    const currentShapes = store.getState().currentNode().shapes;
+
+    // Progressive hints: circle > arrow > clear
+    const hasCircle = currentShapes.some((s) => s.orig === from && !s.dest);
+    const hasArrow = currentShapes.some((s) => s.orig === from && s.dest === to);
+
+    if (hasArrow) {
+      setShapes(currentShapes.filter((s) => !(s.orig === from && (!s.dest || s.dest === to))));
+    } else if (hasCircle) {
+      setShapes([
+        ...currentShapes.filter((s) => !(s.orig === from && !s.dest)),
+        { orig: from, dest: to, brush: "green" },
+      ]);
+    } else {
+      setShapes([...currentShapes, { orig: from, dest: undefined, brush: "green" }]);
+    }
+  }
+
+  /** Plays the solution on the board; an unfinished puzzle counts as missed. */
+  async function playSolution() {
+    solutionAbortRef.current?.abort();
+    const abortController = new AbortController();
+    solutionAbortRef.current = abortController;
+
+    const curPuzzle = puzzles[currentPuzzle];
+    if (curPuzzle.completion === "incomplete") {
+      changeCompletion("incorrect");
+    }
+    setIsPlayingSolution(true);
+    goToStart();
+    for (let i = 0; i < curPuzzle.moves.length; i++) {
+      if (abortController.signal.aborted) break;
+      makeMove({
+        payload: parseUci(curPuzzle.moves[i])!,
+        mainline: true,
+      });
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    setIsPlayingSolution(false);
+  }
+
+  const ratingHidden = isPuzzleIncomplete && hideRating;
+  // What the "Filters" button says: the rating range and, when chosen, the themes.
+  const filtersSummary = [
+    `${ratingRange[0]}–${ratingRange[1]}`,
+    effectiveThemes.length === 1
+      ? formatThemeLabel(effectiveThemes[0])
+      : effectiveThemes.length > 1 &&
+        t("Puzzle.Filters.Themes", "{{n}} themes", { n: effectiveThemes.length }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <>
       <Portal target="#left" style={{ height: "100%" }}>
@@ -484,7 +576,10 @@ function Puzzles({ id }: { id: string }) {
         />
       </Portal>
       <PanelHeader zone="tools">
-        <PanelTitle>{t("Home.Card.Puzzle.Title")}</PanelTitle>
+        <Group gap={4} wrap="nowrap">
+          <PanelTitle>{t("Tactics.PuzzleDb.Trainer", "Puzzle trainer")}</PanelTitle>
+          <SectionHelp tour="puzzles" size="sm" />
+        </Group>
       </PanelHeader>
       <Portal target="#panel-tools">
         <Paper h="100%" withBorder p="md" style={{ overflow: "hidden" }}>
@@ -516,54 +611,75 @@ function Puzzles({ id }: { id: string }) {
                 setDeleteModalOpened(false);
               }}
             />
-            <Stack gap="sm">
-              <Group justify="space-between">
-                <Select
-                  style={{ flex: 1 }}
-                  data={puzzleDbs
-                    .map((p) => ({
-                      label: p.title.split(".db3")[0],
-                      value: p.path,
-                    }))
-                    .concat({ label: `+ ${t("Common.AddNew")}`, value: "add" })}
-                  value={selectedDb}
-                  clearable={false}
-                  placeholder={t("Puzzle.SelectDatabase")}
-                  onChange={(v) => {
-                    if (v === "add") {
-                      setAddOpened(true);
-                    } else {
-                      setSelectedDb(v);
+            <Stack gap="md">
+              {/* Where the puzzles come from: the database and its filters. */}
+              <Stack gap="xs" data-tour="puzzles.source">
+                <Group gap="xs" wrap="nowrap">
+                  <Select
+                    style={{ flex: 1, minWidth: 0 }}
+                    data={puzzleDbs
+                      .map((p) => ({
+                        label: p.title.split(".db3")[0],
+                        value: p.path,
+                      }))
+                      .concat({ label: `+ ${t("Common.AddNew")}`, value: "add" })}
+                    value={selectedDb}
+                    clearable={false}
+                    placeholder={t("Puzzle.SelectDatabase")}
+                    onChange={(v) => {
+                      if (v === "add") {
+                        setAddOpened(true);
+                      } else {
+                        setSelectedDb(v);
+                      }
+                    }}
+                  />
+                  <Button
+                    variant={settingsOpened ? "light" : "default"}
+                    leftSection={<IconFilter size={16} />}
+                    rightSection={
+                      settingsOpened ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />
                     }
-                  }}
-                />
-                <Group gap="xs">
-                  <Tooltip label={t("Puzzle.DeleteDatabase", "Delete puzzle database")}>
-                    <ActionIcon
-                      color="red"
-                      disabled={!selectedDb}
-                      onClick={() => setDeleteModalOpened(true)}
-                    >
-                      <IconTrash size={20} />
-                    </ActionIcon>
-                  </Tooltip>
-                  <Tooltip label={t("Puzzle.Filters", "Filters and options")}>
-                    <ActionIcon
-                      variant={settingsOpened ? "filled" : "default"}
-                      onClick={() => setSettingsOpened((o) => !o)}
-                    >
-                      <IconSettings size={20} />
-                    </ActionIcon>
-                  </Tooltip>
+                    onClick={() => setSettingsOpened((o) => !o)}
+                    // A long summary (several themes) gives way to the database's name, with "…".
+                    style={{ flexShrink: 1, minWidth: 0, maxWidth: "50%" }}
+                    styles={{ label: { overflow: "hidden", textOverflow: "ellipsis" } }}
+                    aria-label={t("Puzzle.Filters", "Filters and options")}
+                  >
+                    {filtersSummary}
+                  </Button>
+                  <Menu position="bottom-end" withinPortal>
+                    <Menu.Target>
+                      <ActionIcon
+                        variant="default"
+                        size={36}
+                        aria-label={t("Puzzle.DatabaseOptions", "Puzzle database options")}
+                      >
+                        <IconDots size={18} />
+                      </ActionIcon>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      <Menu.Item
+                        leftSection={<IconDownload size={15} />}
+                        onClick={() => setAddOpened(true)}
+                      >
+                        {t("Tactics.PuzzleDb.More", "Download more puzzle databases")}
+                      </Menu.Item>
+                      <Menu.Divider />
+                      <Menu.Item
+                        color="red"
+                        leftSection={<IconTrash size={15} />}
+                        disabled={!selectedDb}
+                        onClick={() => setDeleteModalOpened(true)}
+                      >
+                        {t("Puzzle.DeleteDatabase", "Delete puzzle database")}
+                      </Menu.Item>
+                    </Menu.Dropdown>
+                  </Menu>
                 </Group>
-              </Group>
 
-              <Accordion
-                value={settingsOpened ? "settings" : null}
-                onChange={(v) => setSettingsOpened(v === "settings")}
-              >
-                <Accordion.Item value="settings" style={{ borderBottom: "none" }}>
-                  <Accordion.Panel>
+                <Collapse in={settingsOpened}>
+                  <Paper withBorder p="sm" radius="md">
                     <PuzzleFilters
                       availableThemes={availableThemes}
                       themesTableMissing={themesTableMissing}
@@ -573,27 +689,29 @@ function Puzzles({ id }: { id: string }) {
                       rushActive={rushActive}
                       onTrackTimeOff={() => setTimerStart(null)}
                     />
-                  </Accordion.Panel>
-                </Accordion.Item>
-              </Accordion>
+                  </Paper>
+                </Collapse>
+              </Stack>
 
-              <PuzzleModePanel
-                mode={mode}
-                onModeChange={(next) => {
-                  setRush(null);
-                  setMode(next);
-                }}
-                settings={rushSettings}
-                onSettingsChange={setRushSettings}
-                rush={rush}
-                stormLeftMs={stormLeft}
-                countdownLeftMs={countdownLeft}
-                best={{ storm: review?.best.storm?.score, streak: review?.best.streak?.score }}
-                newBest={newBest}
-                disabled={!selectedDb}
-                onStart={startRushSession}
-                onStop={stopRush}
-              />
+              <div data-tour="puzzles.modes">
+                <PuzzleModePanel
+                  mode={mode}
+                  onModeChange={(next) => {
+                    setRush(null);
+                    setMode(next);
+                  }}
+                  settings={rushSettings}
+                  onSettingsChange={setRushSettings}
+                  rush={rush}
+                  stormLeftMs={stormLeft}
+                  countdownLeftMs={countdownLeft}
+                  best={{ storm: review?.best.storm?.score, streak: review?.best.streak?.score }}
+                  newBest={newBest}
+                  disabled={!selectedDb}
+                  onStart={startRushSession}
+                  onStop={stopRush}
+                />
+              </div>
 
               {noPuzzles && (
                 <Alert color="yellow" variant="light" p="xs">
@@ -604,157 +722,50 @@ function Puzzles({ id }: { id: string }) {
                 </Alert>
               )}
 
-              <Group grow>
-                <Paper withBorder p="xs">
-                  <Text size="xs" c="dimmed">
-                    {t("Puzzle.Rating")}
-                  </Text>
-                  <Text fw={700} size="lg">
-                    {isPuzzleIncomplete && hideRating && puzzle?.rating
-                      ? "?"
-                      : puzzle?.rating || "-"}
-                  </Text>
-                </Paper>
-                {trackTime && (
-                  <Paper withBorder p="xs">
-                    <Text size="xs" c="dimmed">
-                      {t("Puzzle.Time")}
+              {/* The puzzle itself: whose turn, its rating and, once finished, its themes. */}
+              <Stack gap={6} data-tour="puzzles.turn">
+                {turnToMove ? (
+                  <>
+                    <Group gap={10} wrap="nowrap">
+                      <span
+                        style={{
+                          width: 14,
+                          height: 14,
+                          borderRadius: "50%",
+                          border: "1.5px solid var(--mantine-color-dimmed)",
+                          flexShrink: 0,
+                          // The puzzle's position has the opponent to move; the student is the other side.
+                          background: turnToMove === "white" ? "#1b1b1a" : "#f4f4f2",
+                        }}
+                      />
+                      <Text fw={700} size="xl">
+                        {turnToMove === "white" ? t("Fen.BlackToMove") : t("Fen.WhiteToMove")}
+                      </Text>
+                    </Group>
+                    <Text size="sm" c="dimmed">
+                      {t("Training.Tactics.FindBest", "Find the best move")}
+                      {puzzle?.rating
+                        ? ` · ${t("Puzzle.RatingOf", "Puzzle rating {{rating}}", {
+                            rating: ratingHidden ? "?" : puzzle.rating,
+                          })}`
+                        : ""}
                     </Text>
-                    <Text fw={700} size="lg" ff="monospace">
-                      {formatTime(elapsedTime)}
-                    </Text>
-                  </Paper>
+                  </>
+                ) : (
+                  <Text size="sm" c="dimmed">
+                    {t("Puzzle.Empty", "Press “Start” for your first puzzle.")}
+                  </Text>
                 )}
-                <Paper withBorder p="xs">
-                  <Text size="xs" c="dimmed">
-                    {t("Puzzle.Accuracy")}
-                  </Text>
-                  <Text
-                    fw={700}
-                    size="lg"
-                    c={accuracy === null ? "dimmed" : accuracy >= 50 ? "teal" : "orange"}
-                  >
-                    {accuracy !== null ? `${accuracy}%` : "-"}
-                  </Text>
-                </Paper>
-                <Paper withBorder p="xs">
-                  <Text size="xs" c="dimmed">
-                    {t("Puzzle.Streak")}
-                  </Text>
-                  <Group gap={2}>
-                    <Text fw={700} size="lg">
-                      {currentStreak}
-                    </Text>
-                    <IconFlame size={20} color="orange" />
+                {!isPuzzleIncomplete && (puzzle?.themes?.length ?? 0) > 0 && (
+                  <Group gap="xs">
+                    {puzzle?.themes?.map((theme) => (
+                      <Badge key={theme} variant="light" size="sm">
+                        {formatThemeLabel(theme)}
+                      </Badge>
+                    ))}
                   </Group>
-                </Paper>
-                <Tooltip
-                  label={t(
-                    "Puzzle.TacticalRatingTip",
-                    "Glicko-2 against the rating of each puzzle, first try only, in free and countdown modes.",
-                  )}
-                  multiline
-                  w={260}
-                >
-                  <Paper withBorder p="xs">
-                    <Text size="xs" c="dimmed">
-                      {t("Puzzle.TacticalRating", "My rating")}
-                    </Text>
-                    <Text fw={700} size="lg">
-                      {tacticalRating
-                        ? `${tacticalRating.rating}${ratingProvisional ? "?" : ""}`
-                        : "-"}
-                    </Text>
-                  </Paper>
-                </Tooltip>
-                {trackTime && avgTimeSeconds > 0 && (
-                  <Paper withBorder p="xs">
-                    <Text size="xs" c="dimmed">
-                      {t("Puzzle.AvgTime")}
-                    </Text>
-                    <Text fw={700} size="lg">
-                      {avgTimeSeconds.toFixed(1)}s
-                    </Text>
-                  </Paper>
                 )}
-              </Group>
-
-              {!isPuzzleIncomplete && (puzzle?.themes?.length ?? 0) > 0 && (
-                <Group gap="xs">
-                  {puzzle?.themes?.map((theme) => (
-                    <Badge key={theme} variant="light" size="sm">
-                      {formatThemeLabel(theme)}
-                    </Badge>
-                  ))}
-                </Group>
-              )}
-
-              <Group justify="space-between">
-                <Text fz="1.5rem" fw={500}>
-                  {!turnToMove
-                    ? ""
-                    : turnToMove === "white"
-                      ? t("Fen.BlackToMove")
-                      : t("Fen.WhiteToMove")}
-                </Text>
-                <Group gap="xs">
-                  <Button
-                    size="xs"
-                    leftSection={<IconPlus size={16} />}
-                    disabled={!selectedDb || rushActive}
-                    onClick={() => generatePuzzle(selectedDb!, true)}
-                  >
-                    {t("Puzzle.NewPuzzle")}
-                  </Button>
-                  {/* Finished puzzles only: saving one never gives away an unsolved solution. */}
-                  <Tooltip label={t("Puzzle.SaveToSet.Title", "Save puzzle in a set")}>
-                    <ActionIcon
-                      disabled={!puzzle || isPuzzleIncomplete || rushActive}
-                      onClick={() => setSaveToSetOpened(true)}
-                    >
-                      <IconBookmarkPlus />
-                    </ActionIcon>
-                  </Tooltip>
-                  <Tooltip label={t("Puzzle.AnalyzePosition")}>
-                    <ActionIcon
-                      disabled={!selectedDb || !puzzle}
-                      onClick={() =>
-                        createTab({
-                          tab: {
-                            name: t("Puzzle.AnalysisTab", "Puzzle analysis"),
-                            type: "analysis",
-                          },
-                          setTabs,
-                          setActiveTab,
-                          pgn: puzzle?.moves.join(" "),
-                          headers: {
-                            ...defaultTree().headers,
-                            fen: puzzle?.fen,
-                            orientation:
-                              parseFen(puzzle.fen).unwrap().turn === "white" ? "black" : "white",
-                          },
-                        })
-                      }
-                    >
-                      <IconZoomCheck />
-                    </ActionIcon>
-                  </Tooltip>
-                  <Tooltip label={t("Puzzle.ClearSession")}>
-                    <ActionIcon
-                      disabled={rushActive}
-                      onClick={() => {
-                        setPuzzles([]);
-                        reset();
-                        setTimerStart(null);
-                        setIsPlayingSolution(false);
-                        finishedRef.current.clear();
-                      }}
-                    >
-                      <IconX />
-                    </ActionIcon>
-                  </Tooltip>
-                </Group>
-              </Group>
+              </Stack>
 
               {showCandidates && puzzle && (
                 <PuzzleCandidates
@@ -765,52 +776,11 @@ function Puzzles({ id }: { id: string }) {
                 />
               )}
 
-              <Group grow>
+              <Group grow data-tour="puzzles.help">
                 <Button
                   variant="light"
-                  fullWidth
-                  onClick={async () => {
-                    solutionAbortRef.current?.abort();
-                    setIsPlayingSolution(false);
-                    const abortController = new AbortController();
-                    solutionAbortRef.current = abortController;
-                    const curPuzzle = puzzles[currentPuzzle];
-
-                    if (curPuzzle.completion === "incomplete") {
-                      changeCompletion("incorrect");
-                    }
-
-                    if (currentlyOnLastMoveOrNoLastMove()) return;
-
-                    const nextMove = nextMoveUci();
-                    if (!nextMove) return;
-
-                    const from = makeSquare(nextMove.from);
-                    const to = makeSquare(nextMove.to);
-                    const currentShapes = store.getState().currentNode().shapes;
-
-                    // Progressive hints: circle > arrow > clear
-                    const hasCircle = currentShapes.some((s) => s.orig === from && !s.dest);
-                    const hasArrow = currentShapes.some((s) => s.orig === from && s.dest === to);
-
-                    if (hasArrow) {
-                      setShapes(
-                        currentShapes.filter(
-                          (s) => !(s.orig === from && (!s.dest || s.dest === to)),
-                        ),
-                      );
-                    } else if (hasCircle) {
-                      setShapes([
-                        ...currentShapes.filter((s) => !(s.orig === from && !s.dest)),
-                        { orig: from, dest: to, brush: "green" },
-                      ]);
-                    } else {
-                      setShapes([
-                        ...currentShapes,
-                        { orig: from, dest: undefined, brush: "green" },
-                      ]);
-                    }
-                  }}
+                  leftSection={<IconBulb size={16} />}
+                  onClick={showHint}
                   disabled={
                     puzzles.length === 0 ||
                     currentlyOnLastMoveOrNoLastMove() ||
@@ -818,41 +788,130 @@ function Puzzles({ id }: { id: string }) {
                     rushActive
                   }
                 >
-                  {t("Puzzle.GetAHint")}
+                  {t("Training.Tactics.Hint.Button", "Hint")}
                 </Button>
                 <Button
                   variant="light"
-                  fullWidth
-                  onClick={async () => {
-                    solutionAbortRef.current?.abort();
-                    const abortController = new AbortController();
-                    solutionAbortRef.current = abortController;
-
-                    const curPuzzle = puzzles[currentPuzzle];
-                    if (curPuzzle.completion === "incomplete") {
-                      changeCompletion("incorrect");
-                    }
-                    setIsPlayingSolution(true);
-                    goToStart();
-                    for (let i = 0; i < curPuzzle.moves.length; i++) {
-                      if (abortController.signal.aborted) break;
-                      makeMove({
-                        payload: parseUci(curPuzzle.moves[i])!,
-                        mainline: true,
-                      });
-                      await new Promise((r) => setTimeout(r, 500));
-                    }
-                    setIsPlayingSolution(false);
-                  }}
+                  leftSection={<IconEye size={16} />}
+                  onClick={() => void playSolution()}
                   disabled={puzzles.length === 0 || rushActive}
                 >
                   {t("Puzzle.ViewSolution")}
                 </Button>
               </Group>
 
+              <Group gap="xs" wrap="nowrap" data-tour="puzzles.next">
+                <Button
+                  style={{ flex: 1 }}
+                  leftSection={<IconPlayerTrackNext size={16} />}
+                  disabled={!selectedDb || rushActive}
+                  onClick={() => generatePuzzle(selectedDb!, true)}
+                >
+                  {puzzles.length === 0
+                    ? t("Puzzle.Begin", "Start")
+                    : t("Puzzle.Next", "Next puzzle")}
+                </Button>
+                {/* Finished puzzles only: saving one never gives away an unsolved solution. */}
+                <Tooltip label={t("Puzzle.SaveToSet.Title", "Save puzzle in a set")}>
+                  <ActionIcon
+                    variant="default"
+                    size={36}
+                    aria-label={t("Puzzle.SaveToSet.Title", "Save puzzle in a set")}
+                    disabled={!puzzle || isPuzzleIncomplete || rushActive}
+                    onClick={() => setSaveToSetOpened(true)}
+                  >
+                    <IconBookmarkPlus size={18} />
+                  </ActionIcon>
+                </Tooltip>
+                <Tooltip label={t("Puzzle.AnalyzePosition")}>
+                  <ActionIcon
+                    variant="default"
+                    size={36}
+                    aria-label={t("Puzzle.AnalyzePosition")}
+                    disabled={!selectedDb || !puzzle}
+                    onClick={() =>
+                      createTab({
+                        tab: {
+                          name: t("Puzzle.AnalysisTab", "Puzzle analysis"),
+                          type: "analysis",
+                        },
+                        setTabs,
+                        setActiveTab,
+                        pgn: puzzle?.moves.join(" "),
+                        headers: {
+                          ...defaultTree().headers,
+                          fen: puzzle?.fen,
+                          orientation:
+                            parseFen(puzzle.fen).unwrap().turn === "white" ? "black" : "white",
+                        },
+                      })
+                    }
+                  >
+                    <IconZoomCheck size={18} />
+                  </ActionIcon>
+                </Tooltip>
+              </Group>
+
+              {/* How the session goes: one strip, the times only when they are tracked. */}
+              <Paper withBorder radius="md" py="xs" data-tour="puzzles.stats">
+                <SimpleGrid cols={trackTime ? 5 : 3} spacing={0}>
+                  <Tooltip
+                    label={t(
+                      "Puzzle.TacticalRatingTip",
+                      "Glicko-2 against the rating of each puzzle, first try only, in free and countdown modes.",
+                    )}
+                    multiline
+                    w={260}
+                  >
+                    <div>
+                      <Stat
+                        label={t("Puzzle.TacticalRating", "My rating")}
+                        value={
+                          tacticalRating
+                            ? `${tacticalRating.rating}${ratingProvisional ? "?" : ""}`
+                            : "–"
+                        }
+                      />
+                    </div>
+                  </Tooltip>
+                  <Stat
+                    label={t("Puzzle.Accuracy")}
+                    value={accuracy !== null ? `${accuracy}%` : "–"}
+                    color={accuracy === null ? "dimmed" : accuracy >= 50 ? "teal" : "orange"}
+                  />
+                  <Stat label={t("Puzzle.InARow", "In a row")} value={String(currentStreak)} />
+                  {trackTime && <Stat label={t("Puzzle.Time")} value={formatTime(elapsedTime)} />}
+                  {trackTime && (
+                    <Stat
+                      label={t("Puzzle.AvgTime")}
+                      value={avgTimeSeconds > 0 ? `${avgTimeSeconds.toFixed(1)}s` : "–"}
+                    />
+                  )}
+                </SimpleGrid>
+              </Paper>
+
               {puzzles.length > 0 && (
-                <>
-                  <Divider label={t("Puzzle.History", "This session")} labelPosition="left" />
+                <Stack gap={6} data-tour="puzzles.session">
+                  <Group justify="space-between" wrap="nowrap">
+                    <Text size="xs" fw={600} c="dimmed">
+                      {t("Puzzle.History", "This session")}
+                    </Text>
+                    <Button
+                      size="compact-xs"
+                      variant="subtle"
+                      color="gray"
+                      disabled={rushActive}
+                      onClick={() => {
+                        setPuzzles([]);
+                        reset();
+                        setTimerStart(null);
+                        setIsPlayingSolution(false);
+                        finishedRef.current.clear();
+                      }}
+                    >
+                      {t("Puzzle.ClearSessionShort", "Clear")}
+                    </Button>
+                  </Group>
                   <ChallengeHistory
                     challenges={puzzles.map((p) => ({
                       ...p,
@@ -873,7 +932,7 @@ function Puzzles({ id }: { id: string }) {
                       }
                     }}
                   />
-                </>
+                </Stack>
               )}
             </Stack>
           </ScrollArea>

@@ -521,6 +521,7 @@ export default function EndgameTrainingV2Page() {
           <Group align="flex-start" gap="xs" wrap="nowrap">
             <Select
               w={260}
+              data-tour="endgames.opponent"
               label={trainingT("Training.Copy.Practiceopponent.95f64dc7", "Practice opponent")}
               value={opponentMode}
               allowDeselect={false}
@@ -547,7 +548,12 @@ export default function EndgameTrainingV2Page() {
               ]}
               onChange={(value) => value && setOpponentMode(value as OpponentMode)}
             />
-            <SectionHelp section="endgames" />
+            <SectionHelp
+              section="endgames"
+              tour="endgames"
+              // Its steps show the themes: go back to them from another view.
+              onBeforeTour={view !== "themes" ? () => setView("themes") : undefined}
+            />
           </Group>
         </Group>
 
@@ -618,6 +624,7 @@ export default function EndgameTrainingV2Page() {
         )}
 
         <SegmentedControl
+          data-tour="endgames.views"
           value={view}
           onChange={(value) => setView(value as EndgameView)}
           data={[

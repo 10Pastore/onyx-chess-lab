@@ -132,7 +132,7 @@ export function EndgameThemeBrowser({
               },
             )}
           </Text>
-          <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
+          <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} data-tour="endgames.themes">
             {themes.map((item) => {
               const positions = bySource.filter((entry) => entry.position.theme === item.id);
               if (positions.length === 0) return null;
@@ -188,7 +188,12 @@ export function EndgameThemeBrowser({
                 "Choose a position to practice.",
               )}
             </Text>
-            <Button color="teal" leftSection={<IconDice5 size={16} />} onClick={trainRandom}>
+            <Button
+              color="teal"
+              leftSection={<IconDice5 size={16} />}
+              onClick={trainRandom}
+              data-tour="endgames.random"
+            >
               {trainingT("Endgames.Quiz.RandomPosition", "Random position")}
             </Button>
           </Group>

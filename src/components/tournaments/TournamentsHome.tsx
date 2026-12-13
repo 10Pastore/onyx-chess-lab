@@ -100,7 +100,7 @@ export default function TournamentsHome({
       <Stack gap={4}>
         <Group justify="space-between" wrap="nowrap">
           <Title order={2}>{t("Tournaments.Home.Title", "Tournaments")}</Title>
-          <SectionHelp section="tournaments" />
+          <SectionHelp section="tournaments" tour="tournaments" />
         </Group>
         <Text c="dimmed">
           {t(
@@ -110,7 +110,7 @@ export default function TournamentsHome({
         </Text>
       </Stack>
 
-      <Stack gap="sm">
+      <Stack gap="sm" data-tour="tournaments.calendar">
         <Group justify="space-between">
           <Group gap="xs">
             <IconCalendarEvent size={18} />
@@ -199,11 +199,16 @@ export default function TournamentsHome({
             <IconDice size={18} />
             <Text fw={700}>{t("Tournaments.Home.Start", "Start a tournament")}</Text>
           </Group>
-          <Button variant="subtle" leftSection={<IconPlus size={16} />} onClick={() => onNew(null)}>
+          <Button
+            variant="subtle"
+            leftSection={<IconPlus size={16} />}
+            onClick={() => onNew(null)}
+            data-tour="tournaments.options"
+          >
             {t("Tournaments.Home.MoreOptions", "All options")}
           </Button>
         </Group>
-        <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="sm">
+        <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="sm" data-tour="tournaments.templates">
           {MAIN_TEMPLATES.map((template) => {
             const Icon = TEMPLATE_ICONS[template];
             return (

@@ -123,7 +123,7 @@ export default function FirstSteps() {
   if (hidden || puzzleDbs === null || required.every(Boolean)) return null;
 
   return (
-    <div className={classes.panel}>
+    <div className={classes.panel} data-tour="home.firstSteps">
       <AddPuzzle
         puzzleDbs={puzzleDbs}
         opened={puzzlesOpen}

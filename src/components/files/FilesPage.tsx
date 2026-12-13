@@ -1,17 +1,19 @@
 import {
   ActionIcon,
+  Box,
+  Button,
   Center,
   Chip,
   Divider,
   Group,
   Input,
+  Menu,
   Paper,
   ScrollArea,
   Stack,
   Text,
   ThemeIcon,
   Title,
-  Tooltip,
 } from "@mantine/core";
 import { useHotkeys, useToggle } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
@@ -20,6 +22,7 @@ import {
   IconFileImport,
   IconFilePlus,
   IconFolderPlus,
+  IconPlus,
   IconSearch,
   IconFolder,
 } from "@tabler/icons-react";
@@ -32,6 +35,7 @@ import { useTranslation } from "react-i18next";
 import useSWR from "swr";
 import { capitalize } from "@/utils/format";
 import ConfirmModal from "../common/ConfirmModal";
+import SectionHelp from "@/components/common/SectionHelp";
 import OpenFolderButton from "../common/OpenFolderButton";
 import DirectoryTree from "./DirectoryTree";
 import { DragContext } from "./DirectoryTree";
@@ -341,11 +345,15 @@ function FilesPage() {
       <Group align="baseline" pl="lg" py="sm">
         <Title>{t("Files.Title")}</Title>
         <OpenFolderButton folder={documentDir} />
+        <Box ml="auto" pr="md">
+          <SectionHelp section="files" tour="files" />
+        </Box>
       </Group>
 
       <Group grow flex={1} style={{ overflow: "hidden" }} px="md" pb="md">
         <Paper
           withBorder
+          data-tour="files.tree"
           style={{
             borderWidth: 2,
             borderStyle: externalDrag ? "dashed" : undefined,
@@ -373,21 +381,40 @@ function FilesPage() {
                   }
                 }}
               />
-              <Tooltip label={t("Files.Import.Title", "Import PGN files")}>
-                <ActionIcon variant="default" size="lg" onClick={() => void openImport()}>
-                  <IconFileImport size="1rem" />
-                </ActionIcon>
-              </Tooltip>
-              <Tooltip label={t("Files.CreateFile.Title")}>
-                <ActionIcon variant="default" size="lg" onClick={() => toggleCreateModal()}>
-                  <IconFilePlus size="1rem" />
-                </ActionIcon>
-              </Tooltip>
-              <Tooltip label={t("Files.CreateDirectory.Title")}>
-                <ActionIcon variant="default" size="lg" onClick={() => toggleCreateDirModal()}>
-                  <IconFolderPlus size="1rem" />
-                </ActionIcon>
-              </Tooltip>
+              <Group gap="xs" wrap="nowrap" data-tour="files.actions">
+                <Button
+                  variant="default"
+                  leftSection={<IconFileImport size="1rem" />}
+                  onClick={() => void openImport()}
+                >
+                  {t("Files.Import.Button", "Import PGN")}
+                </Button>
+                <Menu position="bottom-end" withinPortal>
+                  <Menu.Target>
+                    <ActionIcon
+                      variant="default"
+                      size="lg"
+                      aria-label={t("Files.New", "New file or folder")}
+                    >
+                      <IconPlus size="1rem" />
+                    </ActionIcon>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item
+                      leftSection={<IconFilePlus size={14} />}
+                      onClick={() => toggleCreateModal()}
+                    >
+                      {t("Files.CreateFile.Title")}
+                    </Menu.Item>
+                    <Menu.Item
+                      leftSection={<IconFolderPlus size={14} />}
+                      onClick={() => toggleCreateDirModal()}
+                    >
+                      {t("Files.CreateDirectory.Title")}
+                    </Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
+              </Group>
             </Group>
             <Divider />
             <Group px="xs" py={6} gap={4} wrap="wrap">
@@ -442,7 +469,13 @@ function FilesPage() {
               onConfirm={handleConfirmDelete}
             />
             {selected.type === "file" ? (
-              <Paper withBorder style={{ borderWidth: 2 }} pt="md" h="100%">
+              <Paper
+                withBorder
+                style={{ borderWidth: 2 }}
+                pt="md"
+                h="100%"
+                data-tour="files.preview"
+              >
                 <FileCard
                   selected={selected}
                   games={games}
@@ -451,7 +484,13 @@ function FilesPage() {
                 />
               </Paper>
             ) : (
-              <Paper withBorder style={{ borderWidth: 2 }} p="md" h="100%">
+              <Paper
+                withBorder
+                style={{ borderWidth: 2 }}
+                p="md"
+                h="100%"
+                data-tour="files.preview"
+              >
                 <Center h="100%">
                   <Stack align="center" gap="xs">
                     <ThemeIcon size={80} radius="100%" variant="light" color="gray">
@@ -461,9 +500,9 @@ function FilesPage() {
                       {selected.name}
                     </Text>
                     <Text c="dimmed" size="sm">
-                      {(selected as Directory).children.length === 1
-                        ? "1 item"
-                        : `${(selected as Directory).children.length} items`}
+                      {t("Files.Items", "{{count}} items", {
+                        count: (selected as Directory).children.length,
+                      })}
                     </Text>
                   </Stack>
                 </Center>
@@ -471,7 +510,7 @@ function FilesPage() {
             )}
           </>
         ) : (
-          <Paper withBorder style={{ borderWidth: 2 }} p="md" h="100%">
+          <Paper withBorder style={{ borderWidth: 2 }} p="md" h="100%" data-tour="files.preview">
             <Center h="100%">
               <Stack align="center" gap="sm">
                 <ThemeIcon size={80} radius="100%" variant="light" color="gray">

@@ -114,6 +114,7 @@ export default function RepertoireGeneratorModal({
   initialMode = "repertoire",
   initialColor,
   rival,
+  fromStart = false,
 }: {
   opened: boolean;
   onClose: () => void;
@@ -129,6 +130,11 @@ export default function RepertoireGeneratorModal({
   /** The side the user plays; by default the side to move on the board. */
   initialColor?: GeneratorColor;
   rival?: GeneratorRival;
+  /**
+   * Opened outside a board (the openings library): it starts from the initial position, only
+   * builds repertoires (surprises need a line) and offers to pick another position on a board.
+   */
+  fromStart?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -366,6 +372,25 @@ export default function RepertoireGeneratorModal({
     }
   }
 
+  /** Another start: a fresh board, where "⋯ › Generate repertoire from here" takes over. */
+  async function pickPositionOnBoard() {
+    await createTab({
+      tab: { name: "Home.Card.AnalysisBoard.Title", type: "analysis" },
+      setTabs,
+      setActiveTab,
+    });
+    onClose();
+    void navigate({ to: "/" });
+    notifications.show({
+      autoClose: 12000,
+      title: t("Generator.OtherPosition.Title", "Set up the position on the board"),
+      message: t(
+        "Generator.OtherPosition.Message",
+        "Play the moves (or edit the position) and then use “⋯ › Generate repertoire from here”, beside the notation.",
+      ),
+    });
+  }
+
   async function openPgn(pgn: string, title: string, plies: number) {
     await createTab({
       tab: { name: title, type: "analysis" },
@@ -424,22 +449,24 @@ export default function RepertoireGeneratorModal({
       }
     >
       <Stack gap="md">
-        <Group justify="space-between" wrap="wrap">
-          <SegmentedControl
-            value={mode}
-            onChange={(value) => {
-              setMode(value as typeof mode);
-              setState({ status: "idle" });
-            }}
-            disabled={running}
-            data={[
-              {
-                value: "repertoire",
-                label: t("Generator.Mode.Repertoire", "Generate a repertoire"),
-              },
-              { value: "surprises", label: t("Generator.Mode.Surprises", "Find surprises") },
-            ]}
-          />
+        <Group justify={fromStart ? "flex-end" : "space-between"} wrap="wrap">
+          {!fromStart && (
+            <SegmentedControl
+              value={mode}
+              onChange={(value) => {
+                setMode(value as typeof mode);
+                setState({ status: "idle" });
+              }}
+              disabled={running}
+              data={[
+                {
+                  value: "repertoire",
+                  label: t("Generator.Mode.Repertoire", "Generate a repertoire"),
+                },
+                { value: "surprises", label: t("Generator.Mode.Surprises", "Find surprises") },
+              ]}
+            />
+          )}
           <Group gap="xs">
             <Text size="sm" c="dimmed">
               {t("Generator.Play", "I play")}
@@ -456,17 +483,37 @@ export default function RepertoireGeneratorModal({
             />
           </Group>
         </Group>
-        <Text size="sm" c="dimmed">
-          {mode === "repertoire"
-            ? t(
-                "Generator.Mode.RepertoireHint",
-                "From the board position: one move of yours in each position, chosen by the focus and checked by the engine, and the opponent's likely replies.",
-              )
-            : t(
-                "Generator.Mode.SurprisesHint",
-                "Along the board line: moves the engine keeps close to its best that the source rarely or never plays, the hardest for the opponent first. Idea from Matthew Sadler's Novelty Grinder.",
+        {fromStart ? (
+          <Group justify="space-between" wrap="nowrap" gap="md">
+            <Text size="sm" c="dimmed">
+              {t(
+                "Generator.Mode.RepertoireHintStart",
+                "From the starting position: one move of yours in each position, chosen by the focus and checked by the engine, and the opponent's likely replies.",
               )}
-        </Text>
+            </Text>
+            <Button
+              variant="default"
+              size="xs"
+              leftSection={<IconChessKnight size={14} />}
+              style={{ flexShrink: 0 }}
+              onClick={() => void pickPositionOnBoard()}
+            >
+              {t("Generator.OtherPosition", "Start from another position")}
+            </Button>
+          </Group>
+        ) : (
+          <Text size="sm" c="dimmed">
+            {mode === "repertoire"
+              ? t(
+                  "Generator.Mode.RepertoireHint",
+                  "From the board position: one move of yours in each position, chosen by the focus and checked by the engine, and the opponent's likely replies.",
+                )
+              : t(
+                  "Generator.Mode.SurprisesHint",
+                  "Along the board line: moves the engine keeps close to its best that the source rarely or never plays, the hardest for the opponent first. Idea from Matthew Sadler's Novelty Grinder.",
+                )}
+          </Text>
+        )}
 
         <Grid gutter="md">
           <Grid.Col span={{ base: 12, md: 5 }}>

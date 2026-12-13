@@ -203,10 +203,11 @@ export default function PlayersPage() {
               </Text>
             </div>
             <Box ml="auto">
-              <SectionHelp section="players" />
+              <SectionHelp section="players" tour="players" />
             </Box>
           </Group>
           <TextInput
+            data-tour="players.search"
             leftSection={<IconSearch size={16} />}
             rightSection={searching ? <Loader size={14} /> : null}
             placeholder={t("Players.Search", "Search players in your databases")}
@@ -216,13 +217,14 @@ export default function PlayersPage() {
           <Button
             variant="light"
             size="xs"
+            data-tour="players.online"
             leftSection={<IconCloudDownload size={15} />}
             onClick={() => setOnlineOpen(true)}
           >
             {t("Players.Online.Open", "Load from Lichess or Chess.com")}
           </Button>
         </Stack>
-        <ScrollArea style={{ flex: 1 }} offsetScrollbars px="md">
+        <ScrollArea style={{ flex: 1 }} offsetScrollbars px="md" data-tour="players.list">
           <Stack gap="md" pb="md">
             {debouncedQuery.length >= 2 && (
               <Stack gap={4}>
