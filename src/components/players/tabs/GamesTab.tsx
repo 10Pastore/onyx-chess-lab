@@ -21,6 +21,7 @@ import {
   IconNotebook,
   IconRefresh,
   IconSearch,
+  IconTrash,
 } from "@tabler/icons-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
@@ -77,6 +78,7 @@ export default function GamesTab({
   onAnalyze,
   onSync,
   syncing,
+  onDelete,
   playerName,
   initialSearch = "",
 }: {
@@ -89,6 +91,8 @@ export default function GamesTab({
   /** Present when the card has connected accounts to download new games from. */
   onSync?: () => void;
   syncing?: boolean;
+  /** Asks first; resolves to whether the games were deleted. */
+  onDelete: (games: ProfileGame[]) => Promise<boolean>;
   playerName: string;
 }) {
   const { t } = useTranslation();
@@ -137,7 +141,9 @@ export default function GamesTab({
       return (left < right ? -1 : left > right ? 1 : 0) * direction;
     });
   }, [analyzedKeys, debouncedSearch, games, onlyUnanalyzed, result, sortStatus]);
-  const records = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // Deleting the last games of the last page leaves it empty.
+  const shownPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
+  const records = filtered.slice((shownPage - 1) * PAGE_SIZE, shownPage * PAGE_SIZE);
   const target = selected.length > 0 ? selected : filtered;
 
   async function readPgn(list: ProfileGame[]) {
@@ -153,6 +159,12 @@ export default function GamesTab({
     } finally {
       setExporting(null);
     }
+  }
+
+  async function deleteGames(list: ProfileGame[]) {
+    if (!(await onDelete(list))) return;
+    const deleted = new Set(list.map((game) => game.key));
+    setSelected((previous) => previous.filter((game) => !deleted.has(game.key)));
   }
 
   async function exportPgn() {
@@ -303,6 +315,18 @@ export default function GamesTab({
               <Menu.Item leftSection={<IconDownload size={14} />} onClick={() => void exportPgn()}>
                 {t("Players.Games.ExportPgn", "Export PGN")}
               </Menu.Item>
+              {selected.length > 0 && (
+                <>
+                  <Menu.Divider />
+                  <Menu.Item
+                    color="red"
+                    leftSection={<IconTrash size={14} />}
+                    onClick={() => void deleteGames(selected)}
+                  >
+                    {t("Players.Games.DeleteSelected", "Delete the selected games")}
+                  </Menu.Item>
+                </>
+              )}
               {target.length > MAX_EXPORT && (
                 <Menu.Label>
                   {t("Players.Games.ExportLimit", "Only the first {{count}} are used.", {
@@ -326,7 +350,7 @@ export default function GamesTab({
           idAccessor="key"
           totalRecords={filtered.length}
           recordsPerPage={PAGE_SIZE}
-          page={page}
+          page={shownPage}
           onPageChange={setPage}
           sortStatus={sortStatus}
           onSortStatusChange={(status) => {
@@ -401,7 +425,7 @@ export default function GamesTab({
             {
               accessor: "key",
               title: "",
-              width: 70,
+              width: 100,
               textAlign: "right",
               render: (game) => (
                 <Group gap={4} justify="flex-end" wrap="nowrap">
@@ -420,6 +444,20 @@ export default function GamesTab({
                       }}
                     >
                       <IconExternalLink size={14} />
+                    </ActionIcon>
+                  </Tooltip>
+                  <Tooltip label={t("Players.Games.Delete", "Delete this game")}>
+                    <ActionIcon
+                      size="sm"
+                      variant="subtle"
+                      color="red"
+                      aria-label={t("Players.Games.Delete", "Delete this game")}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void deleteGames([game]);
+                      }}
+                    >
+                      <IconTrash size={14} />
                     </ActionIcon>
                   </Tooltip>
                 </Group>

@@ -20,6 +20,7 @@ Onyx parte de [En Croissant](https://github.com/franciscoBSalgueiro/en-croissant
 | [Maia 3](https://github.com/CSSLab/maia3) | CSSLab, Universidad de Toronto | Ver su repositorio |
 | [Puzzles de Lichess](https://database.lichess.org/#puzzles) | Lichess | CC0 |
 | [LumbrasGigaBase](https://lumbrasgigabase.com/) | LumbrasGigaBase | CC BY-NC 4.0 (lo derivado de Lichess, CC BY-SA 4.0) |
+| [Ajedrez Data](https://ajedrezdata.com/) | Mario Lacunza | Dominio público, según su autor |
 
 Los motores, modelos y bases que descargas desde Onyx conservan su propia licencia.
 

@@ -1561,6 +1561,34 @@ export function completeTacticsCycle(
     };
 }
 
+/**
+ * Starts sets over: forgets their attempts, cycles and place, and keeps the exercises and the
+ * settings. The tactics rating and the review deck belong to the player, not to a set.
+ */
+export function resetTacticsSets(state: TacticsState, setIds: readonly string[]): TacticsState {
+    const reset = new Set(setIds.filter((id) => state.sets[id]));
+    if (reset.size === 0) return state;
+    const updatedAt = timestamp();
+    const sets = { ...state.sets };
+    for (const id of reset) {
+        sets[id] = {
+            ...sets[id],
+            progress: {
+                ...sets[id].progress,
+                nextExerciseIndex: 0,
+                activeCycle: null,
+                cycles: [],
+            },
+            updatedAt,
+        };
+    }
+    return {
+        ...state,
+        sets,
+        attempts: state.attempts.filter((attempt) => !reset.has(attempt.setId)),
+    };
+}
+
 export function deleteTacticsSet(state: TacticsState, setId: string): TacticsState {
     const set = state.sets[setId];
     if (!set || set.origin === "bundled") return state;

@@ -28,6 +28,13 @@ export function apiHeaders(extra?: Record<string, string>): Record<string, strin
  */
 export const CATALOG_URL =
     "https://raw.githubusercontent.com/ArguedasG/onyx-chess-lab/main/catalog";
+
+/**
+ * The puzzle catalog lives with the puzzles: the monthly workflow of that repository builds the
+ * database, publishes it and updates this list by itself. This address must never change either.
+ */
+export const PUZZLE_CATALOG_URL =
+    "https://raw.githubusercontent.com/ArguedasG/onyx-chess-data/main/catalog/puzzle_databases.json";
 const CATALOG_ATTEMPTS = 3;
 // v2: lists cached before Onyx had its own catalog came from En Croissant and are not reused.
 const CATALOG_CACHE_PREFIX = "catalog-cache-v2:";
@@ -50,7 +57,7 @@ function writeCachedCatalog(path: string, data: unknown) {
 }
 
 /**
- * Fetch a download catalog (engines, databases, puzzles) from Onyx's catalog. Transient network
+ * Fetch a download catalog: a path of `CATALOG_URL` or a full address. Transient network
  * failures are retried and, as a last resort, the last catalog received is returned.
  */
 export async function fetchCatalog<T>(path: string): Promise<T> {
@@ -58,11 +65,14 @@ export async function fetchCatalog<T>(path: string): Promise<T> {
     for (let attempt = 0; attempt < CATALOG_ATTEMPTS; attempt++) {
         if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 750 * attempt));
         try {
-            const response = await fetch(`${CATALOG_URL}${path}`, {
-                method: "GET",
-                headers: apiHeaders({ Accept: "application/json" }),
-                connectTimeout: 10_000,
-            });
+            const response = await fetch(
+                path.startsWith("https://") ? path : `${CATALOG_URL}${path}`,
+                {
+                    method: "GET",
+                    headers: apiHeaders({ Accept: "application/json" }),
+                    connectTimeout: 10_000,
+                },
+            );
             if (!response.ok) {
                 throw new Error(
                     `Catalog request failed: ${response.status} ${response.statusText}`,

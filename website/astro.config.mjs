@@ -96,7 +96,11 @@ export default defineConfig({
                 {
                     label: "How it is built",
                     translations: { es: "Cómo está hecho" },
-                    items: [{ slug: "technical/architecture" }, { slug: "technical/human-bots" }],
+                    items: [
+                        { slug: "technical/architecture" },
+                        { slug: "technical/data-pipeline" },
+                        { slug: "technical/human-bots" },
+                    ],
                 },
                 {
                     label: "Project",

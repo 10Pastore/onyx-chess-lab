@@ -13,6 +13,8 @@ In **Databases**, press the **+** button (Add New). **Add Database** opens with 
 
 Shows the catalog of databases ready to use, with their size and number of games. Press **Install** and Onyx downloads it into your databases folder. The [recommended sources](../../resources/free-resources/) explain where each one comes from and its license.
 
+When there is a newer version of an installed database, the button becomes **Update**. Updating replaces the file, so any games you added to that database are lost; your player cards and their analyses are kept. The [database pipeline](../../technical/data-pipeline/) page explains how they are made.
+
 ### Local: your PGN files
 
 1. Enter a **name** and, if you like, a description.

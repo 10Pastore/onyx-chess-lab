@@ -7,7 +7,10 @@ import type { StoreApi } from "zustand";
 import { commands } from "@/bindings";
 import { type FileMetadata, fileMetadataSchema } from "@/components/files/file";
 import type { TreeStoreState } from "@/state/store/tree";
-import { getLatestSessionStorageValue } from "@/state/store/debouncedStorage";
+import {
+    getLatestSessionStorageValue,
+    replaceSessionStorageValue,
+} from "@/state/store/debouncedStorage";
 import { getPGN, parsePGN } from "./chess";
 import { confirmDialog } from "./confirmDialog";
 import { saveStudyChapterPgn } from "./studies";
@@ -149,7 +152,7 @@ export async function createTab({
             tree.headers = headers;
         }
         if (position) tree.position = position;
-        sessionStorage.setItem(id, JSON.stringify({ version: 0, state: tree }));
+        replaceSessionStorageValue(id, tree);
     }
 
     setTabs((prev) => {
@@ -159,7 +162,12 @@ export async function createTab({
             gameOrigin: gameOrigin ?? { kind: "none" },
         };
         if (reuseTabId && prev.some((candidate) => candidate.value === reuseTabId)) {
-            return prev.map((candidate) => (candidate.value === reuseTabId ? nextTab : candidate));
+            // A new revision makes a board already on screen read the tree stored above.
+            return prev.map((candidate) =>
+                candidate.value === reuseTabId
+                    ? { ...nextTab, revision: (candidate.revision ?? 0) + 1 }
+                    : candidate,
+            );
         }
         if (
             prev.length === 0 ||

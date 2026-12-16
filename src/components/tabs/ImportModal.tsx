@@ -17,7 +17,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { readPgnTextFile } from "@/utils/pgnText";
 import { makeFen, parseFen } from "chessops/fen";
-import { useAtom, useStore } from "jotai";
+import { useAtomValue, useStore } from "jotai";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { match } from "ts-pattern";
@@ -28,8 +28,14 @@ import { getChesscomGame } from "@/utils/chess.com/api";
 import { chessopsError } from "@/utils/chessops";
 import { createFile, openFile } from "@/utils/files";
 import { getLichessGame } from "@/utils/lichess/api";
-import { isEmptyAnalysisTab, isInTempDir, type Tab } from "@/utils/tabs";
-import { defaultTree, getGameName } from "@/utils/treeReducer";
+import {
+  createTab,
+  type GameOrigin,
+  isEmptyAnalysisTab,
+  isInTempDir,
+  type Tab,
+} from "@/utils/tabs";
+import { getGameName } from "@/utils/treeReducer";
 import { unwrap } from "@/utils/unwrap";
 import GenericCard from "../common/GenericCard";
 import type { FileMetadata, FileType } from "../files/file";
@@ -63,7 +69,7 @@ export default function ImportModal({
   const [importType, setImportType] = useState<ImportType>("PGN");
   const [filetype, setFiletype] = useState<FileType>("game");
   const [loading, setLoading] = useState(false);
-  const [currentTab, setCurrentTab] = useAtom(currentTabAtom);
+  const currentTab = useAtomValue(currentTabAtom);
   const [fenError, setFenError] = useState("");
 
   const [save, setSave] = useState(false);
@@ -72,6 +78,20 @@ export default function ImportModal({
   const [importError, setImportError] = useState("");
   const { documentDir } = useLoaderData({ from: "/" });
   const store = useStore();
+
+  /** Shows a game on the current board when nobody has used it, otherwise in a new tab. */
+  async function showGame(pgn: string, name: string, gameOrigin: GameOrigin = { kind: "none" }) {
+    const reuse = isEmptyAnalysisTab(currentTab) ? currentTab : undefined;
+    await createTab({
+      tab: { name, type: "analysis", book: reuse?.book },
+      setTabs,
+      setActiveTab,
+      pgn,
+      gameOrigin,
+      reuseTabId: reuse?.value,
+      preserveNewTab: true,
+    });
+  }
 
   async function submitImport(): Promise<boolean> {
     if (importType === "PGN") {
@@ -111,18 +131,10 @@ export default function ImportModal({
           }
           const tree = await parsePGN(input);
           const originKind = (await isInTempDir(fileInfo.path)) ? "temp_file" : "file";
-          setCurrentTab((prev) => {
-            sessionStorage.setItem(prev.value, JSON.stringify({ version: 0, state: tree }));
-            return {
-              ...prev,
-              name: getGameName(tree.headers),
-              gameOrigin: {
-                kind: originKind,
-                file: fileInfo,
-                gameNumber: 0,
-              },
-              type: "analysis",
-            };
+          await showGame(input, getGameName(tree.headers), {
+            kind: originKind,
+            file: fileInfo,
+            gameNumber: 0,
           });
 
           if (fileInfo?.path) {
@@ -162,18 +174,13 @@ export default function ImportModal({
         pgn = await getLichessGame(gameId);
       }
 
+      if (!pgn) {
+        throw new Error(
+          t("Import.UnknownLink", "Paste the link of a game from lichess.org or chess.com."),
+        );
+      }
       const tree = await parsePGN(pgn);
-      setCurrentTab((prev) => {
-        sessionStorage.setItem(prev.value, JSON.stringify({ version: 0, state: tree }));
-        return {
-          ...prev,
-          name: getGameName(tree.headers),
-          gameOrigin: {
-            kind: "none",
-          },
-          type: "analysis",
-        };
-      });
+      await showGame(pgn, getGameName(tree.headers));
     } else if (importType === "FEN") {
       const res = parseFen(fen.trim());
       if (res.isErr) {
@@ -182,19 +189,7 @@ export default function ImportModal({
       }
       setFenError("");
       const parsedFen = makeFen(res.value);
-      setCurrentTab((prev) => {
-        const tree = defaultTree(parsedFen);
-        tree.headers.fen = parsedFen;
-        sessionStorage.setItem(prev.value, JSON.stringify({ version: 0, state: tree }));
-        return {
-          ...prev,
-          name: t("Home.Card.AnalysisBoard.Title"),
-          gameOrigin: {
-            kind: "none",
-          },
-          type: "analysis",
-        };
-      });
+      await showGame(`[SetUp "1"]\n[FEN "${parsedFen}"]\n\n*`, t("Home.Card.AnalysisBoard.Title"));
     }
     return true;
   }

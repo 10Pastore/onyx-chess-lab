@@ -41,10 +41,12 @@ import {
 import SectionHelp from "@/components/common/SectionHelp";
 import type { TourId } from "@/state/hints";
 import { confirmDialog } from "@/utils/confirmDialog";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { databaseConversionStateAtom, storedDatabasesDirAtom } from "@/state/atoms";
+import { commands } from "@/bindings";
+import { databaseConversionStateAtom, storedDatabasesDirAtom, tabsAtom } from "@/state/atoms";
+import { unwrap } from "@/utils/unwrap";
 import {
   playerAnalysisAtom,
   playerAnalysisProfileId,
@@ -61,6 +63,7 @@ import { getDatabases } from "@/utils/db";
 import {
   PLAYER_ANALYSIS_SCHEMA_VERSION,
   type PlayerAnalysisReference,
+  withoutEngineGames,
 } from "@/utils/playerAnalysis";
 import { accountSyncTarget } from "@/utils/players/accountSources";
 import { addMistakes, queueOwner, withOwnerQueue } from "@/utils/mistakes/queue";
@@ -172,7 +175,8 @@ export default function PlayerCardView({
   const [syncing, setSyncing] = useState(false);
   const [databaseDir] = useAtom(storedDatabasesDirAtom);
   const [, setConversionState] = useAtom(databaseConversionStateAtom);
-  const analysis = useAtomValue(playerAnalysisAtom);
+  const [analysis, setAnalysis] = useAtom(playerAnalysisAtom);
+  const setBoardTabs = useSetAtom(tabsAtom);
   const cardProfile = analysis.profiles[card.analysisProfileId];
   const stored = analysis.profiles[profileId];
   const engine = stored?.schemaVersion === PLAYER_ANALYSIS_SCHEMA_VERSION ? stored.engine : null;
@@ -246,6 +250,68 @@ export default function PlayerCardView({
       setSyncing(false);
     }
   }, [card.sessions, databaseDir, mutate, setConversionState, t]);
+
+  const deleteGames = useCallback(
+    async (deleted: ProfileGame[]) => {
+      const byDatabase = new Map<string, number[]>();
+      for (const game of deleted) {
+        const path = game.source.databasePath;
+        byDatabase.set(path, [...(byDatabase.get(path) ?? []), game.id]);
+      }
+      const confirmed = await confirmDialog({
+        title:
+          deleted.length === 1
+            ? t("Players.Games.DeleteOneTitle", "Delete the game against {{opponent}}?", {
+                opponent: deleted[0].opponent || "?",
+              })
+            : t("Players.Games.DeleteManyTitle", "Delete {{games}} games?", {
+                games: deleted.length,
+              }),
+        message: t(
+          "Players.Games.DeleteDesc",
+          "Removed from Onyx for good: {{databases}}. Your account on Lichess or Chess.com is not touched, and “Update” does not bring them back.",
+          { databases: [...new Set(deleted.map((game) => game.source.databaseTitle))].join(", ") },
+        ),
+        confirmLabel: t("Common.Delete"),
+        danger: true,
+      });
+      if (!confirmed) return false;
+      try {
+        for (const [path, ids] of byDatabase) {
+          unwrap(await commands.deleteDbGames(path, ids));
+          // A board open on a deleted game is no longer saved to it.
+          setBoardTabs((previous) =>
+            previous.map((tab) =>
+              tab.gameOrigin.kind === "database" &&
+              tab.gameOrigin.database === path &&
+              ids.includes(tab.gameOrigin.gameId)
+                ? { ...tab, gameOrigin: { kind: "none" } }
+                : tab,
+            ),
+          );
+          const keys = new Set(ids.map((id) => `${path}:${id}`));
+          setAnalysis((previous) => ({
+            ...previous,
+            profiles: Object.fromEntries(
+              Object.entries(previous.profiles).map(([id, profile]) => [
+                id,
+                profile.engine && profile.schemaVersion === PLAYER_ANALYSIS_SCHEMA_VERSION
+                  ? { ...profile, engine: withoutEngineGames(profile.engine, keys) }
+                  : profile,
+              ]),
+            ),
+          }));
+        }
+        return true;
+      } catch {
+        // `unwrap` already told the user.
+        return false;
+      } finally {
+        await mutate();
+      }
+    },
+    [mutate, setAnalysis, setBoardTabs, t],
+  );
 
   const databaseTitles = [...new Set(scopedSources.map((source) => source.databaseTitle))];
   const mainFide = card.fide;
@@ -548,6 +614,7 @@ export default function PlayerCardView({
                   }}
                   onSync={card.sessions?.length ? () => void sync() : undefined}
                   syncing={syncing}
+                  onDelete={deleteGames}
                   playerName={card.name}
                 />
               </Tabs.Panel>

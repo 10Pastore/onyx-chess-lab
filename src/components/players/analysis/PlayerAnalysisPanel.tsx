@@ -752,6 +752,23 @@ export default function PlayerAnalysisPanel({
             ) {
               throw new Error("This saved profile belongs to another player or schema version");
             }
+            // Each version of a database numbers its players and games anew.
+            const outdated = profile.metadata.sources.some((saved) =>
+              sources.some(
+                (source) =>
+                  source.databasePath === saved.databasePath &&
+                  source.playerName === saved.playerName &&
+                  source.playerId !== saved.playerId,
+              ),
+            );
+            if (outdated) {
+              throw new Error(
+                t(
+                  "PlayerAnalysis.OutdatedVersion",
+                  "This version was saved before its database was updated, so its games can no longer be opened. Analyze the player again instead.",
+                ),
+              );
+            }
             saveProfile({ ...profile, artifactId: document.summary.id });
             setLibraryOpened(false);
           } catch (error) {

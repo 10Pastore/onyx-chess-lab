@@ -71,6 +71,8 @@ i18n
     },
     fallbackLng: "es-ES",
     returnEmptyString: false,
+    // React already escapes text; escaping here too showed "60 &#x2F; 70".
+    interpolation: { escapeValue: false },
   });
 
 dayjs.extend(customParseFormat);

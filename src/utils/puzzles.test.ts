@@ -7,7 +7,14 @@ import type { PuzzleDatabaseInfo } from "@/bindings";
 import { reconcileSelectedPuzzleDb } from "./puzzles";
 
 function db(path: string): PuzzleDatabaseInfo {
-    return { title: path, description: "", puzzleCount: 1, storageSize: BigInt(1), path };
+    return {
+        title: path,
+        description: "",
+        puzzleCount: 1,
+        storageSize: BigInt(1),
+        path,
+        version: null,
+    };
 }
 
 describe("selected puzzle database", () => {

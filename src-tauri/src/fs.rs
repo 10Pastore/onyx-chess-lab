@@ -1,5 +1,6 @@
 use std::{
     fs::{create_dir_all, File},
+    io::Write,
     path::{Component, Path, PathBuf},
     time::Duration,
 };
@@ -15,14 +16,18 @@ use specta::Type;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
-use futures_util::StreamExt;
+use futures_util::{Stream, StreamExt};
+use sha2::{Digest, Sha256};
+use tempfile::TempPath;
 use tokio::io::AsyncWriteExt;
 
+use crate::db::relink::{find_links, DatabaseLinks, MovedLinks};
 use crate::error::Error;
 use crate::progress::update_progress;
 use crate::AppState;
 
 const MAX_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024 * 1024;
+const MAX_DATABASE_BYTES: u64 = 64 * 1024 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES: u64 = 2 * 1024 * 1024 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES: usize = 1_000_000;
 const MAX_REDIRECTS: usize = 10;
@@ -98,21 +103,14 @@ fn validate_download(url: &str, path: &Path, authenticated: bool) -> Result<Url,
     Ok(parsed)
 }
 
-#[tauri::command]
-#[specta::specta]
-pub async fn download_file(
-    id: String,
-    url: String,
-    path: PathBuf,
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
+/// Starts a download to `path` with the safety rules every download follows.
+async fn request_download(
+    url: &str,
+    path: &Path,
     token: Option<String>,
-    finalize: Option<bool>,
-    total_size: Option<u32>,
-) -> Result<(), Error> {
-    let finalize = finalize.unwrap_or(true);
+) -> Result<reqwest::Response, Error> {
     let authenticated = token.is_some();
-    let parsed_url = validate_download(&url, &path, authenticated)?;
+    let parsed_url = validate_download(url, path, authenticated)?;
     let initial_host = parsed_url.host_str().unwrap_or_default().to_string();
     info!(
         "Downloading HTTPS file from {}{}",
@@ -143,7 +141,7 @@ pub async fn download_file(
         }))
         .build()?;
 
-    let mut req = client.get(&url);
+    let mut req = client.get(parsed_url);
     if let Some(token) = token {
         let mut header_map = HeaderMap::new();
         let authorization = HeaderValue::from_str(&format!("Bearer {token}"))
@@ -160,6 +158,23 @@ pub async fn download_file(
             "Download exceeds the 512 GiB safety limit".to_string(),
         ));
     }
+    Ok(res)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn download_file(
+    id: String,
+    url: String,
+    path: PathBuf,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    token: Option<String>,
+    finalize: Option<bool>,
+    total_size: Option<u32>,
+) -> Result<(), Error> {
+    let finalize = finalize.unwrap_or(true);
+    let res = request_download(&url, &path, token).await?;
     let total_size = if let Some(total_size) = total_size {
         Some(total_size as u64)
     } else {
@@ -249,6 +264,180 @@ pub async fn download_file(
     }
     // remove_file(&path).await;
     Ok(())
+}
+
+/// A database file being written, which stops growing at `limit` bytes: a small compressed file
+/// can decompress to an enormous one.
+struct LimitedFile {
+    file: File,
+    remaining: u64,
+}
+
+impl Write for LimitedFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if buf.len() as u64 > self.remaining {
+            return Err(std::io::Error::other(
+                "the database exceeds the 64 GiB safety limit",
+            ));
+        }
+        let written = self.file.write(buf)?;
+        self.remaining -= written as u64;
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.flush()
+    }
+}
+
+/// Saves a downloaded database to a temporary file next to `destination`, decompressing zstd as
+/// the data arrives so the compressed file never takes disk space. The file is returned only if
+/// the download matches `sha256` and holds a SQLite database; otherwise nothing is left behind.
+/// `received` is told how many bytes have been downloaded.
+async fn receive_database<B, E>(
+    mut stream: impl Stream<Item = Result<B, E>> + Unpin,
+    destination: &Path,
+    compressed: bool,
+    sha256: Option<&str>,
+    mut received: impl FnMut(u64) -> Result<(), Error>,
+) -> Result<TempPath, Error>
+where
+    B: AsRef<[u8]> + Send + 'static,
+    Error: From<E>,
+{
+    let folder = destination
+        .parent()
+        .ok_or_else(|| Error::Download("The destination has no parent folder".to_string()))?;
+    create_dir_all(folder)?;
+    let (file, temporary) = tempfile::NamedTempFile::new_in(folder)?.into_parts();
+
+    // Decompressing and writing block, so they run outside the async runtime.
+    let (sender, mut chunks) = tokio::sync::mpsc::channel::<B>(64);
+    let writer = tokio::task::spawn_blocking(move || -> std::io::Result<String> {
+        let target = LimitedFile {
+            file: file.try_clone()?,
+            remaining: MAX_DATABASE_BYTES,
+        };
+        let mut output: Box<dyn Write> = if compressed {
+            Box::new(zstd::stream::write::Decoder::new(target)?)
+        } else {
+            Box::new(target)
+        };
+        let mut hasher = Sha256::new();
+        while let Some(chunk) = chunks.blocking_recv() {
+            hasher.update(chunk.as_ref());
+            output.write_all(chunk.as_ref())?;
+        }
+        output.flush()?;
+        file.sync_all()?;
+        Ok(hasher
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect())
+    });
+
+    let mut downloaded = 0_u64;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk?;
+        downloaded += chunk.as_ref().len() as u64;
+        if sender.send(chunk).await.is_err() {
+            // The writer stopped: its error is returned below.
+            break;
+        }
+        received(downloaded)?;
+    }
+    drop(sender);
+    let digest = writer
+        .await
+        .map_err(|error| Error::Download(error.to_string()))?
+        .map_err(|error| {
+            Error::Download(format!(
+                "The database could not be saved: {error}. Nothing was changed."
+            ))
+        })?;
+
+    if sha256.is_some_and(|expected| !expected.eq_ignore_ascii_case(&digest)) {
+        return Err(Error::Download(
+            "The download is incomplete or damaged (its SHA-256 does not match). Nothing was \
+             changed; try again."
+                .to_string(),
+        ));
+    }
+    if let Some(problem) = sqlite_file_problem(&temporary)? {
+        return Err(Error::Download(format!(
+            "The downloaded database is not valid: {problem}. Nothing was changed."
+        )));
+    }
+    Ok(temporary)
+}
+
+/// Downloads a database of the catalog to `path`, replacing the version already there only once
+/// the new one is complete and verified. A `.db3.zst` is decompressed on the way and must come
+/// with the SHA-256 of the compressed file. `links` are the players and games of the installed
+/// version that Onyx has saved; they are returned with their numbers in the new one.
+#[tauri::command]
+#[specta::specta]
+pub async fn download_database(
+    id: String,
+    url: String,
+    path: PathBuf,
+    sha256: Option<String>,
+    links: Option<DatabaseLinks>,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<MovedLinks>, Error> {
+    let compressed =
+        Url::parse(&url).is_ok_and(|parsed| parsed.path().to_ascii_lowercase().ends_with(".zst"));
+    if compressed && sha256.is_none() {
+        return Err(Error::Download(
+            "A compressed database needs its SHA-256 to be verified".to_string(),
+        ));
+    }
+    let response = request_download(&url, &path, None).await?;
+    let total = response.content_length().filter(|total| *total > 0);
+    let mut shown = 0.0_f32;
+    let temporary = receive_database(
+        response.bytes_stream(),
+        &path,
+        compressed,
+        sha256.as_deref(),
+        |downloaded| {
+            let Some(total) = total else { return Ok(()) };
+            let progress = (downloaded as f64 / total as f64 * 100.0).min(100.0) as f32;
+            // Chunks are a few KiB: an event for each would flood the window.
+            if progress - shown >= 0.1 {
+                shown = progress;
+                update_progress(&state.progress_state, &app, id.clone(), progress, false)?;
+            }
+            Ok(())
+        },
+    )
+    .await?;
+
+    // Both versions exist only now, and games are recognised by comparing them.
+    let (temporary, moved) = match links {
+        None => (temporary, None),
+        Some(links) => {
+            let installed = path.clone();
+            tokio::task::spawn_blocking(move || {
+                find_links(&installed, &temporary, &links).map(|moved| (temporary, Some(moved)))
+            })
+            .await
+            .map_err(|error| Error::Download(error.to_string()))??
+        }
+    };
+
+    if path.exists() {
+        crate::db::forget_database(&state, &path)?;
+    }
+    temporary
+        .persist(&path)
+        .map_err(|error| Error::from(error.error))?;
+    crate::puzzle::forget_puzzle_databases();
+    info!("Downloaded database to {}", path.display());
+    update_progress(&state.progress_state, &app, id, 100.0, true)?;
+    Ok(moved)
 }
 
 pub async fn unzip_file(path: &Path, archive_path: &Path) -> Result<(), Error> {
@@ -496,5 +685,133 @@ mod tests {
         let problem = sqlite_file_problem(&other).unwrap().unwrap();
         assert!(problem.contains("28 b5 2f fd"), "{problem}");
         assert!(problem.contains("8 bytes"), "{problem}");
+    }
+
+    /// A one-table database, its zstd compression and the SHA-256 of the latter.
+    fn packaged_database(dir: &Path) -> (Vec<u8>, Vec<u8>, String) {
+        let source = dir.join("source.db3");
+        rusqlite::Connection::open(&source)
+            .unwrap()
+            .execute_batch("CREATE TABLE t (x); INSERT INTO t VALUES (zeroblob(300000));")
+            .unwrap();
+        let database = std::fs::read(&source).unwrap();
+        std::fs::remove_file(&source).unwrap();
+        let compressed = zstd::encode_all(database.as_slice(), 3).unwrap();
+        let sha256 = Sha256::digest(&compressed)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        (database, compressed, sha256)
+    }
+
+    fn receive(
+        data: &[u8],
+        destination: &Path,
+        compressed: bool,
+        sha256: Option<&str>,
+    ) -> Result<TempPath, Error> {
+        let chunks: Vec<Result<Vec<u8>, Error>> =
+            data.chunks(100).map(|chunk| Ok(chunk.to_vec())).collect();
+        let total = data.len() as u64;
+        let mut last = 0;
+        let result = tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(receive_database(
+                futures_util::stream::iter(chunks),
+                destination,
+                compressed,
+                sha256,
+                |bytes| {
+                    last = bytes;
+                    Ok(())
+                },
+            ));
+        assert!(result.is_err() || last == total);
+        result
+    }
+
+    #[test]
+    fn compressed_databases_are_decompressed_while_they_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let (database, compressed, sha256) = packaged_database(dir.path());
+        let destination = dir.path().join("new").join("base.db3");
+        let temporary = receive(&compressed, &destination, true, Some(&sha256)).unwrap();
+        temporary.persist(&destination).unwrap();
+        assert_eq!(std::fs::read(&destination).unwrap(), database);
+
+        // Plain databases of older catalogs still work, with or without a hash.
+        let plain = receive(&database, &destination, false, None).unwrap();
+        assert_eq!(std::fs::read(&plain).unwrap(), database);
+    }
+
+    #[test]
+    fn damaged_database_downloads_leave_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, compressed, sha256) = packaged_database(dir.path());
+        let destination = dir.path().join("base.db3");
+        std::fs::write(&destination, b"the version in use").unwrap();
+
+        let truncated = &compressed[..compressed.len() - 10];
+        let error = receive(truncated, &destination, true, Some(&sha256)).unwrap_err();
+        assert!(error.to_string().contains("SHA-256"), "{error}");
+
+        let page = b"<html>Blocked by the proxy</html>";
+        let error = receive(page, &destination, true, Some(&sha256)).unwrap_err();
+        assert!(error.to_string().contains("could not be saved"), "{error}");
+        let error = receive(page, &destination, false, None).unwrap_err();
+        assert!(error.to_string().contains("web page (HTML)"), "{error}");
+
+        let files: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
+        assert_eq!(files.len(), 1, "{files:?}");
+        assert_eq!(std::fs::read(&destination).unwrap(), b"the version in use");
+    }
+
+    /// Downloads a packaged database as the app does. Serve the pipeline's output folder on a
+    /// loopback address and set `ONYX_TEST_DB_URL`, `ONYX_TEST_DB_SHA256` (of the `.zst`) and
+    /// `ONYX_TEST_DB_PLAIN_SHA256` (of the `.db3`), all in its `manifest.json`.
+    #[test]
+    #[ignore = "needs a packaged database served over HTTP"]
+    fn real_packaged_database_downloads() {
+        let variable = |name: &str| std::env::var(name).expect(name);
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("base.db3");
+        let started = std::time::Instant::now();
+        let temporary = tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(async {
+                let response =
+                    request_download(&variable("ONYX_TEST_DB_URL"), &destination, None).await?;
+                let sha256 = variable("ONYX_TEST_DB_SHA256");
+                receive_database(
+                    response.bytes_stream(),
+                    &destination,
+                    true,
+                    Some(&sha256),
+                    |_| Ok(()),
+                )
+                .await
+            })
+            .unwrap();
+        println!("downloaded and verified in {:?}", started.elapsed());
+        temporary.persist(&destination).unwrap();
+
+        let mut hasher = Sha256::new();
+        std::io::copy(&mut File::open(&destination).unwrap(), &mut hasher).unwrap();
+        let digest: String = hasher
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(digest, variable("ONYX_TEST_DB_PLAIN_SHA256"));
+    }
+
+    #[test]
+    fn databases_stop_growing_at_the_limit() {
+        let mut output = LimitedFile {
+            file: tempfile::tempfile().unwrap(),
+            remaining: 10,
+        };
+        assert!(output.write_all(b"12345").is_ok());
+        assert!(output.write_all(b"123456").is_err());
     }
 }

@@ -1,15 +1,18 @@
 import { Box, Divider, Group, Paper, ScrollArea, Stack, Text } from "@mantine/core";
 import { Modal } from "@/components/common/Modal";
 import { resolve } from "@tauri-apps/api/path";
-import { type Dispatch, type SetStateAction, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import useSWRImmutable from "swr/immutable";
-import { commands, type PuzzleDatabaseInfo } from "@/bindings";
+import type { PuzzleDatabaseInfo } from "@/bindings";
+import { useDatabaseDownload } from "@/hooks/useDatabaseDownload";
+import { catalogFilename, type PuzzleCatalogEntry, puzzleCatalogStatus } from "@/utils/catalog";
 import { getDefaultPuzzleDatabases } from "@/utils/db";
 import { getPuzzlesDir } from "@/utils/directories";
 import { formatBytes, formatNumber } from "@/utils/format";
 import { getPuzzleDatabases } from "@/utils/puzzles";
 import CatalogErrorAlert from "../common/CatalogErrorAlert";
+import DatabaseOrigin from "../common/DatabaseOrigin";
 import ProgressButton from "../common/ProgressButton";
 
 function AddPuzzle({
@@ -40,7 +43,7 @@ function AddPuzzle({
               databaseId={i}
               key={i}
               setPuzzleDbs={setPuzzleDbs}
-              initInstalled={puzzleDbs.some((e) => e.title.replace(".db3", "") === db.title)}
+              status={puzzleCatalogStatus(db, puzzleDbs)}
             />
           ))}
           {error && !dbs && (
@@ -56,22 +59,21 @@ function PuzzleDbCard({
   setPuzzleDbs,
   puzzleDb,
   databaseId,
-  initInstalled,
+  status,
 }: {
   setPuzzleDbs: Dispatch<SetStateAction<PuzzleDatabaseInfo[]>>;
-  puzzleDb: PuzzleDatabaseInfo & { downloadLink: string };
+  puzzleDb: PuzzleCatalogEntry;
   databaseId: number;
-  initInstalled: boolean;
+  status: ReturnType<typeof puzzleCatalogStatus>;
 }) {
   const { t } = useTranslation();
-  const [inProgress, setInProgress] = useState<boolean>(false);
+  const progressId = `puzzle_db_${databaseId}`;
+  const { attempt, download, inProgress, setInProgress } = useDatabaseDownload(progressId);
 
-  async function downloadDatabase(id: number, url: string, name: string) {
-    setInProgress(true);
+  async function downloadDatabase() {
     const puzzlesDir = await getPuzzlesDir();
-    const path = await resolve(puzzlesDir, `${name}.db3`);
-    await commands.downloadFile(`puzzle_db_${id}`, url, path, null, null, null);
-    setPuzzleDbs(await getPuzzleDatabases());
+    const path = await resolve(puzzlesDir, catalogFilename(puzzleDb));
+    if (await download(puzzleDb, path)) setPuzzleDbs(await getPuzzleDatabases());
   }
 
   return (
@@ -88,7 +90,8 @@ function PuzzleDbCard({
           <Text size="xs" c="dimmed">
             {puzzleDb.description}
           </Text>
-          <Divider />
+          <DatabaseOrigin database={puzzleDb} />
+          <Divider mt="xs" />
           <Group wrap="nowrap" grow my="md">
             <Stack gap={0} align="center">
               <Text tt="uppercase" c="dimmed" fw={700} size="xs">
@@ -104,18 +107,17 @@ function PuzzleDbCard({
             </Stack>
           </Group>
           <ProgressButton
-            id={`puzzle_db_${databaseId}`}
-            initInstalled={initInstalled}
+            key={attempt}
+            id={progressId}
+            initInstalled={status === "installed"}
             labels={{
               completed: t("Common.Installed"),
-              action: t("Common.Install"),
+              action:
+                status === "outdated" ? t("Databases.Add.Update", "Update") : t("Common.Install"),
               inProgress: t("Common.Downloading"),
               finalizing: t("Common.Extracting"),
             }}
-            onClick={() => {
-              if (!puzzleDb.downloadLink) return;
-              downloadDatabase(databaseId, puzzleDb.downloadLink, puzzleDb.title);
-            }}
+            onClick={() => void downloadDatabase()}
             inProgress={inProgress}
             setInProgress={setInProgress}
           />

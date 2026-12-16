@@ -854,6 +854,30 @@ export function buildEngineGameMetrics(input: {
     };
 }
 
+/**
+ * A stored analysis without some games, or null when none is left. Deleted games must leave it:
+ * their statistics would stay, and the database can give their number to a new game.
+ */
+export function withoutEngineGames(
+    analysis: PlayerEngineAnalysis,
+    keys: ReadonlySet<string>,
+): PlayerEngineAnalysis | null {
+    const games = analysis.games.filter((game) => !keys.has(game.key));
+    const removed = analysis.games.length - games.length;
+    if (removed === 0) return analysis;
+    if (games.length === 0) return null;
+    return aggregateEngineAnalysis({
+        engine: analysis.engine,
+        requestedGames: Math.max(games.length, analysis.requestedGames - removed),
+        eligibleGames: Math.max(games.length, analysis.eligibleGames - removed),
+        timeControls: analysis.timeControls,
+        timeControlBreakdown: analysis.timeControlBreakdown,
+        skippedGames: analysis.skippedGames,
+        games,
+        analyzedAt: analysis.analyzedAt,
+    });
+}
+
 export function aggregateEngineAnalysis(input: {
     engine: PlayerEngineAnalysis["engine"];
     requestedGames: number;

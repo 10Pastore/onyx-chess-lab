@@ -10,11 +10,12 @@ Todo lo de esta página se puede descargar gratis. Respeta la licencia de cada f
 | Fuente | Qué contiene | Licencia |
 | --- | --- | --- |
 | [LumbrasGigaBase](https://lumbrasgigabase.com/) | Millones de partidas de torneo, actualizadas con frecuencia, más una edición de partidas en línea | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/); lo derivado de Lichess, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| [Ajedrez Data](https://ajedrezdata.com/) | Partidas de torneo y por correspondencia en PGN | Dominio público, según su autor |
 | [Base de datos de Lichess](https://database.lichess.org/) | Todas las partidas jugadas en Lichess, por meses (archivos muy grandes) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [The Week in Chess](https://theweekinchess.com/twic) | Partidas de torneos de cada semana en PGN | Descarga gratuita; consulta sus condiciones |
 | [PGN Mentor](https://www.pgnmentor.com/files.html) | Colecciones por jugador, apertura y evento | Descarga gratuita; consulta sus condiciones |
 
-Varias de estas bases están disponibles ya convertidas en **Bases de datos → + → Web**.
+Las de LumbrasGigaBase y la de correspondencia de Ajedrez Data están disponibles ya convertidas en **Bases de datos → + → Web**.
 
 ## Puzzles
 

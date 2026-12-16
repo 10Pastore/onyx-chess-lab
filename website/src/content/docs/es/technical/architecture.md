@@ -28,6 +28,8 @@ Cada base es un archivo SQLite con las partidas y sus metadatos. Para buscar pos
 
 Los índices son datos derivados: están ligados a la revisión de la base, se reconstruyen si la base cambia y se pueden borrar sin perder nada. Las búsquedas se pueden cancelar y la lista de resultados se carga por páginas.
 
+Las bases que se descargan desde la app salen de un [pipeline mensual](../data-pipeline/) que las convierte, valida, comprime y publica con su versión.
+
 ## Reconocedor de diagramas
 
 La función **Libros** lee los diagramas de un PDF como posiciones. El reconocedor funciona sin conexión y tiene dos partes:
@@ -59,7 +61,3 @@ Los [bots humanos](../human-bots/) usan [Maia 3](https://github.com/CSSLab/maia3
 ## Calidad
 
 Cada cambio pasa por comprobación de tipos, formato y lint, cientos de pruebas de TypeScript (Vitest) y de Rust, y auditorías propias: por ejemplo, que las traducciones de inglés y español estén completas o que la configuración del actualizador nunca vuelva a apuntar al proyecto original.
-
-## En desarrollo
-
-Un pipeline mensual en GitHub Actions para descargar, convertir, validar y publicar bases de datos actualizadas, con compresión `zstd` y un manifiesto versionado.

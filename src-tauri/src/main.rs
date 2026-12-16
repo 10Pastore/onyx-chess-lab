@@ -1,5 +1,10 @@
+// The db-pipeline build is a console tool: it keeps the console subsystem to print progress.
 #![cfg_attr(
-    all(not(debug_assertions), target_os = "windows"),
+    all(
+        not(debug_assertions),
+        not(feature = "db-pipeline"),
+        target_os = "windows"
+    ),
     windows_subsystem = "windows"
 )]
 
@@ -15,6 +20,8 @@ mod bot_style;
 mod chess;
 mod data_folder;
 mod db;
+#[cfg(feature = "db-pipeline")]
+mod db_pipeline;
 mod diagram;
 mod engine;
 mod engine_budget;
@@ -92,11 +99,11 @@ use crate::chess::{
 };
 use crate::db::{
     cancel_database_quality, cancel_position_search, cancel_structure_model_games, clear_games,
-    convert_pgn, create_indexes, delete_database, delete_db_game, delete_empty_games,
-    delete_indexes, detect_pawn_structures, export_to_pgn, get_database_quality,
-    get_database_quality_details, get_player, get_player_games, get_player_tree, get_position_tree,
-    get_structure_model_games, get_tournaments, measure_player_style, preload_reference_db,
-    search_position, MmapSearchIndex,
+    convert_pgn, create_indexes, delete_database, delete_db_game, delete_db_games,
+    delete_empty_games, delete_indexes, detect_pawn_structures, export_to_pgn,
+    get_database_quality, get_database_quality_details, get_player, get_player_games,
+    get_player_tree, get_position_tree, get_structure_model_games, get_tournaments,
+    measure_player_style, preload_reference_db, search_position, MmapSearchIndex,
 };
 use crate::fs::set_file_as_executable;
 use crate::game::{
@@ -126,7 +133,7 @@ use crate::{
         delete_duplicated_games, edit_db_info, get_db_info, get_game_metadata, get_games,
         get_players, merge_players, write_db_game,
     },
-    fs::{download_file, file_exists, get_file_metadata},
+    fs::{download_database, download_file, file_exists, get_file_metadata},
     opening::{
         get_opening_from_fen, get_opening_from_fens, get_opening_from_name, search_opening_name,
     },
@@ -237,12 +244,14 @@ fn bindings_builder() -> tauri_specta::Builder<tauri::Wry> {
             create_indexes,
             edit_db_info,
             delete_db_game,
+            delete_db_games,
             write_db_game,
             delete_database,
             export_to_pgn,
             authenticate,
             write_game,
             download_file,
+            download_database,
             get_tournaments,
             get_db_info,
             get_game_metadata,
@@ -360,6 +369,11 @@ fn export_frontend_bindings() {
 }
 
 fn main() {
+    #[cfg(feature = "db-pipeline")]
+    if std::env::args().nth(1).as_deref() == Some("db-pipeline") {
+        std::process::exit(db_pipeline::run(std::env::args().skip(2).collect()));
+    }
+
     // Migrate legacy Onyx data directories before Tauri creates logs, window state,
     // or opens the WebView user data directory.
     identifier_migration::migrate_legacy_identifier_if_needed();

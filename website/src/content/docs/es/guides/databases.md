@@ -13,6 +13,8 @@ En **Bases de datos**, pulsa el botón **+** (Agregar nuevo). Se abre **Agregar 
 
 Muestra el catálogo de bases listas para usar, con su tamaño y número de partidas. Pulsa **Instalar** y Onyx la descarga en tu carpeta de bases. Las [fuentes recomendadas](../../resources/free-resources/) explican de dónde viene cada una y su licencia.
 
+Cuando hay una versión más nueva de una base instalada, el botón pasa a ser **Actualizar**. Al actualizar se reemplaza el archivo, así que se pierden las partidas que hayas añadido a esa base; tus fichas de jugadores y sus análisis se conservan. Cómo se preparan se explica en [Pipeline de bases de datos](../../technical/data-pipeline/).
+
 ### Local: tus archivos PGN
 
 1. Escribe un **nombre** y, si quieres, una descripción.

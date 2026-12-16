@@ -1,0 +1,81 @@
+[
+  {
+    "id": "lumbras-otb",
+    "version": "2026-12",
+    "title": "Lumbra's Gigabase OTB Complete",
+    "description": "Over-the-board games from Lumbra's Gigabase.",
+    "game_count": 13478791,
+    "player_count": 860774,
+    "storage_size": 3532410880,
+    "compressed_size": 1222860647,
+    "sha256": "927dcd2b4d3205bbee2b400a1165c99a228985dd5aa2834a6265c7551058cf71",
+    "source": {
+      "name": "Lumbra's Gigabase",
+      "url": "https://lumbrasgigabase.com/"
+    },
+    "licenses": [
+      {
+        "name": "CC BY-NC 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "applies_to": "database"
+      },
+      {
+        "name": "CC BY-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "applies_to": "games from Lichess"
+      }
+    ],
+    "downloadLink": "https://github.com/ArguedasG/onyx-chess-data/releases/download/lumbras-otb-2026-12/lumbras-otb-2026-12.db3.zst"
+  },
+  {
+    "id": "lumbras-online",
+    "version": "2026-12",
+    "title": "Lumbra's Gigabase Online Complete",
+    "description": "Online games from Lumbra's Gigabase. None of them are in the OTB database.",
+    "game_count": 6787256,
+    "player_count": 87405,
+    "storage_size": 1762836480,
+    "compressed_size": 622277081,
+    "sha256": "ab6cce7ff66d47398d4234028071a22c60c4b9f9e847a6936adcdf6e9593ce65",
+    "source": {
+      "name": "Lumbra's Gigabase",
+      "url": "https://lumbrasgigabase.com/"
+    },
+    "licenses": [
+      {
+        "name": "CC BY-NC 4.0",
+        "url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "applies_to": "database"
+      },
+      {
+        "name": "CC BY-SA 4.0",
+        "url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "applies_to": "games from Lichess"
+      }
+    ],
+    "downloadLink": "https://github.com/ArguedasG/onyx-chess-data/releases/download/lumbras-online-2026-12/lumbras-online-2026-12.db3.zst"
+  },
+  {
+    "id": "aj-cor",
+    "version": "2024-08",
+    "title": "Ajedrez Data - Correspondence",
+    "description": "Correspondence games collected by Ajedrez Data.",
+    "game_count": 1660474,
+    "player_count": 42232,
+    "storage_size": 394948608,
+    "compressed_size": 126072182,
+    "sha256": "1dc21a5c9bee2550171506b54acaab203086338347f9bd07c0cb4d353471ac15",
+    "source": {
+      "name": "Ajedrez Data",
+      "url": "https://ajedrezdata.com/"
+    },
+    "licenses": [
+      {
+        "name": "Public domain (declared by the author)",
+        "url": "https://ajedrezdata.com/",
+        "applies_to": "database"
+      }
+    ],
+    "downloadLink": "https://github.com/ArguedasG/onyx-chess-data/releases/download/aj-cor-2024-08/aj-cor-2024-08.db3.zst"
+  }
+]

@@ -28,6 +28,8 @@ Each database is a SQLite file with the games and their metadata. To search posi
 
 Indexes are derived data: tied to the database's revision, rebuilt if it changes and safe to delete. Searches can be cancelled and results load page by page.
 
+The databases downloaded from the app come from a [monthly pipeline](../data-pipeline/) that converts, validates, compresses and publishes them with their version.
+
 ## Diagram recognizer
 
 The **Books** feature reads the diagrams in a PDF into positions. The recognizer runs offline and has two parts:
@@ -59,7 +61,3 @@ The [human-like bots](../human-bots/) use [Maia 3](https://github.com/CSSLab/mai
 ## Quality
 
 Every change goes through type checking, formatting and lint, hundreds of TypeScript (Vitest) and Rust tests, and project-specific audits: for example, that the English and Spanish translations are complete, or that the updater configuration never points back at the original project.
-
-## In progress
-
-A monthly GitHub Actions pipeline to download, convert, validate and publish updated databases, with `zstd` compression and a versioned manifest.

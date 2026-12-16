@@ -568,7 +568,14 @@ function makeMove({
     if (sound) {
         playSound(san.includes("x"), san.includes("+"));
     }
-    if (changeHeaders && pos.isEnd()) {
+    // Only the end of the game decides its result, and only while it has none: a mate found in a
+    // line of analysis says nothing about a game that was lost on time.
+    const endsGame =
+        changeHeaders &&
+        (state.headers.result ?? "*") === "*" &&
+        position.every((index) => index === 0) &&
+        (mainline || moveNode.children.length === 0);
+    if (endsGame && pos.isEnd()) {
         if (pos.isCheckmate()) {
             state.headers.result = pos.turn === "white" ? "0-1" : "1-0";
         }
@@ -579,7 +586,7 @@ function makeMove({
 
     const newFen = makeFen(pos.toSetup());
 
-    if ((changeHeaders && isThreeFoldRepetition(state, newFen)) || is50MoveRule(newFen)) {
+    if (endsGame && (isThreeFoldRepetition(state, newFen) || is50MoveRule(newFen))) {
         state.headers.result = "1/2-1/2";
     }
 

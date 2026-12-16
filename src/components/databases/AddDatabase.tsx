@@ -28,10 +28,19 @@ import {
   referenceDbAtom,
   storedDatabasesDirAtom,
 } from "@/state/atoms";
-import { getDatabases, type SuccessDatabaseInfo, useDefaultDatabases } from "@/utils/db";
+import {
+  followDatabaseUpdate,
+  isPlayerAnalysisRunning,
+  savedDatabaseLinks,
+} from "@/state/databaseLinks";
+import { useDatabaseDownload } from "@/hooks/useDatabaseDownload";
+import { catalogFilename, catalogStatus, type DatabaseCatalogEntry } from "@/utils/catalog";
+import { getDatabases, useDefaultDatabases } from "@/utils/db";
 import { capitalize, formatBytes, formatNumber } from "@/utils/format";
 import { unwrap } from "@/utils/unwrap";
 import FileInput from "../common/FileInput";
+import ConfirmModal from "../common/ConfirmModal";
+import DatabaseOrigin from "../common/DatabaseOrigin";
 import CatalogErrorAlert from "../common/CatalogErrorAlert";
 import ProgressButton from "../common/ProgressButton";
 
@@ -191,12 +200,9 @@ function AddDatabase({
                   databaseId={i}
                   key={i}
                   setDatabases={setDatabases}
-                  // A database's own title can differ from the catalog's (Lumbra's Gigabase is
-                  // "LumbrasGigaBase" inside), so the file it is saved as also counts (#1002).
-                  initInstalled={databases.some(
-                    (e) =>
-                      e.type === "success" &&
-                      (e.title === db.title || e.filename === `${db.title}.db3`),
+                  status={catalogStatus(
+                    db,
+                    databases.filter((e) => e.type === "success"),
                   )}
                 />
               ))}
@@ -273,24 +279,54 @@ function DatabaseCard({
   setDatabases,
   database,
   databaseId,
-  initInstalled,
+  status,
 }: {
   setDatabases: KeyedMutator<DatabaseInfo[]>;
-  database: SuccessDatabaseInfo;
+  database: DatabaseCatalogEntry;
   databaseId: number;
-  initInstalled: boolean;
+  status: ReturnType<typeof catalogStatus>;
 }) {
   const { t } = useTranslation();
   const [databaseDir] = useAtom(storedDatabasesDirAtom);
 
-  const [inProgress, setInProgress] = useState<boolean>(false);
+  const progressId = `db_${databaseId}`;
+  const { attempt, download, inProgress, setInProgress } = useDatabaseDownload(progressId);
+  const [confirmingUpdate, setConfirmingUpdate] = useState(false);
   const refreshAndAdopt = useRefreshAndAdoptReference(setDatabases);
 
-  async function downloadDatabase(id: number, url: string, name: string) {
-    setInProgress(true);
-    const path = await resolve(databaseDir, `${name}.db3`);
-    await commands.downloadFile(`db_${id}`, url, path, null, null, null);
-    await refreshAndAdopt(`${name}.db3`);
+  async function downloadDatabase() {
+    const filename = catalogFilename(database);
+    const path = await resolve(databaseDir, filename);
+    // Player cards, analyses, exercises and open boards follow their players and games.
+    const links = await savedDatabaseLinks(path);
+    if (links && isPlayerAnalysisRunning()) {
+      notifications.show({
+        color: "yellow",
+        message: t(
+          "Databases.Add.AnalysisRunning",
+          "A player analysis is running. Wait for it to finish, or cancel it, before updating this database.",
+        ),
+      });
+      return;
+    }
+    const result = await download(database, path, links);
+    if (!result) return;
+    if (result.moved) {
+      const title = database.version ? `${database.title} ${database.version}` : database.title;
+      const lost = await followDatabaseUpdate(path, title, result.moved);
+      if (lost.length > 0)
+        notifications.show({
+          color: "yellow",
+          autoClose: false,
+          title: t("Databases.Add.PlayersLost", "Players not found in the new version"),
+          message: t(
+            "Databases.Add.PlayersLostDesc",
+            "{{players}}. If you saved their cards, link them again in “Sources and aliases”.",
+            { players: lost.join(" · ") },
+          ),
+        });
+    }
+    await refreshAndAdopt(filename);
   }
 
   return (
@@ -307,13 +343,14 @@ function DatabaseCard({
           <Text size="xs" c="dimmed">
             {database.description}
           </Text>
-          <Divider />
+          <DatabaseOrigin database={database} />
+          <Divider mt="xs" />
           <Group wrap="nowrap" grow my="md">
             <Stack gap={0} align="center">
               <Text tt="uppercase" c="dimmed" fw={700} size="xs">
                 {t("Common.Size")}
               </Text>
-              <Text size="xs">{formatBytes(database.storage_size ?? 0)}</Text>
+              <Text size="xs">{formatBytes(database.storage_size)}</Text>
             </Stack>
             <Stack gap={0} align="center">
               <Text tt="uppercase" c="dimmed" fw={700} size="xs">
@@ -329,20 +366,43 @@ function DatabaseCard({
             </Stack>
           </Group>
           <ProgressButton
-            id={`db_${databaseId}`}
-            initInstalled={initInstalled}
+            key={attempt}
+            id={progressId}
+            initInstalled={status === "installed"}
             labels={{
               completed: t("Common.Installed"),
-              action: t("Common.Install"),
+              action:
+                status === "outdated" ? t("Databases.Add.Update", "Update") : t("Common.Install"),
               inProgress: t("Common.Downloading"),
               finalizing: t("Common.Extracting"),
             }}
-            onClick={() => downloadDatabase(databaseId, database.downloadLink!, database.title!)}
+            onClick={() =>
+              status === "outdated" ? setConfirmingUpdate(true) : void downloadDatabase()
+            }
             inProgress={inProgress}
             setInProgress={setInProgress}
           />
         </Box>
       </Group>
+      <ConfirmModal
+        opened={confirmingUpdate}
+        onClose={() => setConfirmingUpdate(false)}
+        onConfirm={() => {
+          setConfirmingUpdate(false);
+          void downloadDatabase();
+        }}
+        title={t("Databases.Add.UpdateTitle", "Update {{title}}?", { title: database.title })}
+        description={t(
+          "Databases.Add.UpdateDesc",
+          "Version {{version}} replaces the installed one. Games you added or changed in that database are lost.",
+          { version: database.version },
+        )}
+        note={t(
+          "Databases.Add.UpdateNote",
+          "The current version stays in use until the new one is downloaded and verified.",
+        )}
+        confirmLabel={t("Databases.Add.Update", "Update")}
+      />
     </Paper>
   );
 }

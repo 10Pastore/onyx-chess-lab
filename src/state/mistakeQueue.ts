@@ -1,6 +1,6 @@
 import { BaseDirectory, exists, readTextFile, rename, writeTextFile } from "@tauri-apps/plugin-fs";
 import { warn } from "@tauri-apps/plugin-log";
-import { atom, useAtom } from "jotai";
+import { atom, type getDefaultStore, useAtom } from "jotai";
 import { useCallback, useEffect } from "react";
 import { emptyQueues, type MistakeQueues, mistakeQueuesSchema } from "@/utils/mistakes/queue";
 
@@ -54,6 +54,18 @@ function scheduleSave(queues: MistakeQueues) {
             )
             .catch((error) => warn(`Mistake queue could not be saved: ${String(error)}`));
     }, 400);
+}
+
+/** Changes the queues from outside a component. Resolves once they are read and changed. */
+export async function changeMistakeQueues(
+    store: ReturnType<typeof getDefaultStore>,
+    change: (current: MistakeQueues) => MistakeQueues,
+) {
+    const loaded = await loadMistakeQueues();
+    const current = store.get(mistakeQueuesAtom) ?? loaded;
+    const next = change(current);
+    store.set(mistakeQueuesAtom, next);
+    if (next !== current) scheduleSave(next);
 }
 
 /** The queues, loaded on first use, and an updater that saves them. */

@@ -1,7 +1,7 @@
 # Plan de lanzamiento público — Onyx Chess Lab
 
 > Documento de contexto y traspaso entre sesiones.
-> Última actualización: 2026-11-28 (Etapa 4: workflow de firma con SignPath preparado y apagado; la solicitud se pospone hasta después de la primera difusión. Siguiente: Etapa 5).
+> Última actualización: 2026-12-16 (Etapa 5 terminada: OTB, Online, AJ-COR y puzzles publicadas en `ArguedasG/onyx-chess-data`; la app las descarga y actualiza desde la 0.32.0. Siguiente: videos cortos para la web → difusión → SignPath).
 
 ## 1. Contexto y restricciones del proyecto
 
@@ -32,10 +32,10 @@
    - **No** migrar a DuckDB (Onyx mantiene su motor SQLite + índice `mmap` optimizado).
    - Desacoplar los JSON del catálogo (`databases.json`, `puzzle_databases.json`, `engines.json`) de `encroissant.org` hacia un host propio (manteniendo siempre el respaldo empaquetado en `src/data/catalog/`).
    - **URL permanente del catálogo:** las versiones publicadas de Onyx llevan la URL escrita en el código, así que debe ser una que no cambie nunca. Preferencia: `https://raw.githubusercontent.com/ArguedasG/onyx-chess-lab/main/...` (no depende de dominio ni de redirecciones). Si se usa la URL de Pages, hay que probar que el plugin HTTP de Tauri sigue la redirección 301 al dominio propio.
-   - **Destino principal inicial de las bases (sin dominio propio):** **GitHub Releases en un repositorio dedicado de datos** (p. ej. `ArguedasG/onyx-chess-data`, **nunca** en `onyx-chess-lab` para no pisar `releases/latest` del actualizador de la app), usando `GITHUB_TOKEN`, compresión alta **`zstd` (`.db3.zst`)** —el crate `zstd` ya está en `Cargo.toml`— y borrando versiones viejas para conservar solo la actual y la anterior. GitHub limita cada archivo a 2 GiB: medir primero si cada base comprimida cabe; si no, dividir con `split` y unir en streaming en Onyx.
+   - **Destino principal inicial de las bases (sin dominio propio):** **GitHub Releases en un repositorio dedicado de datos** (p. ej. `ArguedasG/onyx-chess-data`, **nunca** en `onyx-chess-lab` para no pisar `releases/latest` del actualizador de la app), usando `GITHUB_TOKEN`, compresión alta **`zstd` (`.db3.zst`)** —el crate `zstd` ya está en `Cargo.toml`— y borrando versiones viejas para conservar solo la actual y la anterior. GitHub limita cada archivo a 2 GiB. **Medido el 2026-12-13:** la base más grande (OTB, 13 M+ partidas) queda en 1160 MiB, así que no hace falta dividir en partes (detalle en la Etapa 5).
    - **Paso de publicación desacoplado + R2 futuro:** escribir el publisher sin acoplarlo al destino para que, cuando se compre `onyxchesslab.org`, se pueda añadir **Cloudflare R2** (compatible con S3, 10 GB gratis, egress ilimitado) como espejo con dominio propio _(nota: la URL gratuita `r2.dev` tiene límites agresivos y Cloudflare prohíbe usarla en producción; requiere dominio propio)_.
    - **Licencias de las fuentes:**
-     - LumbrasGigaBase: base principal **[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)**; los datos de Lichess incluidos por separado, **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)**. Redistribuir las versiones `.db3` convertidas es compatible si se hace sin fines comerciales, con atribución, y manteniendo CC BY-SA en lo derivado de Lichess. Escribir igualmente al autor por cortesía y para acordar cómo atribuirlo.
+     - LumbrasGigaBase: base principal **[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)**; los datos de Lichess incluidos por separado, **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)**. Redistribuir las versiones `.db3` convertidas es compatible si se hace sin fines comerciales, con atribución, y manteniendo CC BY-SA en lo derivado de Lichess. Escribir igualmente al autor por cortesía y para acordar cómo atribuirlo. La licencia ya es el permiso: si el autor no responde, se publica igual cumpliendo esas condiciones (ver la Etapa 5).
      - Lichess Puzzles: CC0.
      - La licencia y la atribución de cada base deben verse en la web y, si es posible, en el catálogo.
 4. **Sincronización futura con En Croissant:**
@@ -91,6 +91,13 @@
 
 ---
 
+### Entre etapas — versiones 0.30.0 y 0.31.0 (fuera de este plan)
+
+- **0.30.0:** bots y gemelos más humanos con la instalación Completa (DSC-79M y Maia 3 79M), bots hasta 3000 y «Fortalezas y debilidades» de las cuentas propias en Preparación. Detalle en `docs/human-models-plan.es.md` y en las notas de la versión.
+- **0.31.0:** recorridos guiados en todas las pantallas, interfaz más clara sección por sección y generador de repertorios con tamaños y tiempo estimado. Detalle en `docs/guided-tours.es.md` y en las notas de la versión.
+
+---
+
 ## 4. Siguientes etapas por realizar
 
 ### Etapa 3 — Página Web + Desacoplar el Catálogo de descargas
@@ -115,6 +122,7 @@
     - GitHub Pages activado con GitHub Actions; el entorno `github-pages` admite `main` y las etiquetas `v*`, así que cada release publicada vuelve a desplegar el sitio con la versión nueva.
     - MFA activo en la cuenta de GitHub.
     - Queda como mantenimiento continuo: releer los textos y añadir capturas a las guías cuando haga falta.
+- **Pendiente (después de la Etapa 5 y antes de la difusión):** grabar videos cortos que muestren funciones concretas, para la portada y las guías.
 - **Objetivo:** tener el sitio oficial de Onyx listo para compartir con usuarios nuevos y para el portafolio, alojar la política de firma exigida por SignPath y dejar de depender de `encroissant.org` como catálogo primario.
 - **Stack:** **Astro + Starlight** en `website/`, desplegado gratis en **GitHub Pages** (`arguedasg.github.io/onyx-chess-lab`, con `base: "/onyx-chess-lab"`), sin cuentas nuevas ni tarjeta.
 - **Idiomas:** todo el sitio en **español e inglés**, con el mismo contenido en ambos: landing, descarga, guías, tutoriales, sección técnica, recursos y política de firma. Cada página nueva se escribe en los dos idiomas antes de publicarse.
@@ -156,7 +164,7 @@
 ### Etapa 4 — Firma gratuita de Windows con SignPath Foundation (\$0)
 
 - **Requisitos cumplidos:** licencia GPLv3 (OSI), repo público sin código propietario, releases públicos, CI automatizado en GitHub Actions, página del proyecto y política de firma pública (alojadas en la web de Etapa 3).
-- **Decisión (2026-11-28): la solicitud a SignPath se pospone hasta después de la primera difusión (Etapa 6).**
+- **Decisión (2026-11-28, confirmada el 2026-12-13): la solicitud a SignPath es lo último del plan.** Va después de la primera difusión (Etapa 6), cuando haya una comunidad activa que citar como reputación.
   - SignPath Foundation exige, para programas ejecutables, una reputación verificable ("we cannot sign binaries based on source code that nobody knows"). Con el repo recién publicado (1 estrella, 0 forks) el rechazo es probable, y no hay mecanismo de apelación.
   - Nada depende de la firma: la Etapa 5 sigue sin ella, el workflow queda apagado y las versiones salen sin firma Authenticode, como hasta ahora. El actualizador sigue protegido por minisign.
   - Costo aceptado mientras tanto: aviso de SmartScreen (editor "Desconocido") para usuarios nuevos de Windows, posible bloqueo por Smart App Control en algunos Windows 11, más falsos positivos de antivirus y equipos administrados que no permiten instalar. La guía de instalación de Windows ya explica cómo continuar.
@@ -193,36 +201,110 @@
   4. Decidir si se firma también el ejecutable de la app que va dentro del instalador (relevante para Smart App Control), lo que exige firmar antes de empaquetar.
   5. Medir el efecto en Windows SmartScreen en instalaciones limpias. Funciona por reputación, así que el aviso puede tardar en desaparecer; Windows mostrará como editor a _SignPath Foundation_.
 
-### Etapa 5 — Pipeline mensual automatizado de bases de datos (GitHub Releases + `zstd`, preparado para espejo R2)
+### Etapa 5 — Pipeline mensual de bases de datos (GitHub Releases + `zstd`, preparado para espejo R2)
 
-- **Objetivo:** ofrecer bases `.db3` actualizadas con un pipeline reproducible, validado y desacoplado del destino de publicación:
-  - **LumbrasGigaBase** (versión actual: ~13 M partidas);
-  - **LumbrasGigaBase Online** (~6 M partidas);
-  - **Lichess Puzzles**.
+- **Estado:** terminada. Empezó el 2026-12-13 y sale a los usuarios en la 0.32.0. Solo queda el correo de cortesía al autor de Lumbras (tarea 1).
+- **Por qué:** En Croissant pasó a DuckDB. Sus `.db3` en `db.encroissant.org` siguen respondiendo, pero pueden desaparecer en cualquier momento. Onyx necesita generar y alojar sus propias bases.
+- **Objetivo:** ofrecer bases `.db3` actualizadas cada mes con un pipeline reproducible, validado y desacoplado del destino de publicación.
+- **Bases, por prioridad:**
+  1. **Lumbra's Gigabase OTB Complete:** 13 M+ partidas, todas las OTB en un solo PGN.
+  2. **Lumbra's Gigabase Online Complete:** partidas online. Es una fuente separada de la OTB, así que aporta partidas que no están en ella.
+  3. **Lichess Puzzles** (CC0).
+  - **Fuera de la primera versión (decidido el 2026-12-14): OTB Elite – Trusted Identity.** Es un subconjunto de la OTB Complete: solo partidas donde la identidad de ambos jugadores es fuerte o confirmada. No añade partidas y sumaría ~400 MiB y más trabajo cada mes. Se puede añadir después sin cambiar el diseño.
+- **Fuente de Lumbras (revisada el 2026-12-13):**
+  - Página: https://lumbrasgigabase.com/en/download-area-en/. Versiones mensuales; la actual es la 2026-12-01.
+  - Solo ofrece `.7z` con PGN (o bases de Scid si4/si5): OTB Complete 2,58 GB, Online Complete 1,43 GB, Trusted Identity 1,16 GB.
+  - Cada descarga pasa por una ventana de aceptación de licencias y una comprobación contra descargas automáticas. **No se puede descargar desde CI, y no se debe intentar esquivar esa comprobación.**
+- **Diseño acordado:**
+  - **Bases de Lumbras: semiautomático y local.** El autor descarga los `.7z` a mano cada mes y un solo comando en su PC hace el resto.
+  - **Puzzles: automático.** Un workflow mensual de GitHub Actions descarga el CSV de `database.lichess.org` (descarga directa), lo convierte, lo valida y lo publica.
+  - **Conversor:** reutiliza el importador de Onyx (`convert_pgn` en `src-tauri/src/db/mod.rs`, hoy atado a `AppHandle`) como programa de consola. Lee el PGN directamente del `.7z` en streaming con 7-Zip, porque el disco va justo (G: ~19 GB libres, C: ~11 GB) y extraer el PGN de la OTB ocuparía ~10–12 GB. Con streaming, el pico mensual queda en unos 8 GB.
+  - **Índice de búsqueda:** el `.ecsi` no se publica. Onyx lo genera en la máquina del usuario la primera vez que busca, como hoy.
+  - **Reconstrucción completa cada mes, no incremental:** es reproducible y recoge las correcciones que Lumbras haga a partidas viejas.
+- **Medición de compresión (2026-12-13):** zstd nivel 19, ventana larga 2^27 y 8 hilos, con el crate `zstd` 0.13 (el mismo de Onyx), sobre las bases de noviembre del autor:
+
+  | Base                 | `.db3`   | `.db3.zst` | Proporción | Tiempo  |
+  | -------------------- | -------- | ---------- | ---------- | ------- |
+  | OTB Complete (13 M+) | 3360 MiB | 1160 MiB   | 34,5 %     | 6,2 min |
+  | Online Complete      | 1681 MiB | 593 MiB    | 35,3 %     | 3,4 min |
+  | Lichess Puzzles      | 1118 MiB | 304 MiB    | 27,2 %     | 3,2 min |
+  - Todas quedan muy por debajo del límite de 2 GiB por archivo de GitHub; la OTB tendría que crecer ~75 % para llegar. **No hace falta dividir en partes.** La validación del pipeline falla si un archivo se acerca al límite.
+  - Una versión mensual completa ocupa ~2 GiB en Releases. Con la actual y la anterior, ~4 GiB, gratis.
+  - Una muestra de los primeros 512 MB de la OTB daba 48 %: al inicio del archivo están las partidas, que Onyx ya guarda codificadas de forma compacta. Los índices del final se comprimen mucho mejor.
+  - **Tiempo de conversión PGN → `.db3` (muestra del 2026-12-14):** se midió con el subcomando `db-pipeline` sobre los primeros 512 MiB de la OTB de diciembre, cuyo PGN completo ocupa 11 852 MiB. La importación fue de 499 160 partidas en 63 s (~7900 partidas/s, 8,1 MiB/s de PGN), los índices tardaron 3 s y la base salió de 140 MiB, con `quick_check` correcto. 7-Zip por sí solo descomprime a ~160 MiB/s, así que el cuello de botella es el importador (un solo hilo), no la lectura del `.7z`. **Estimación para la OTB completa: ~25 min de importación y ~27–35 min en total.**
+  - **Corrida completa (2026-12-14), OTB de diciembre:** 13 478 791 partidas, 860 774 jugadores, 298 640 eventos y 105 646 sitios. La importación tardó 31 min 39 s (~7100 partidas/s, 6,2 MiB/s de PGN), los índices 1 min 51 s y el total **33 min 31 s**. La base salió de 3369 MiB y pasa `quick_check`. El ritmo bajó de ~7900 a ~7100 partidas/s a medida que crecía la base, así que la importación fue más lenta de lo estimado. Este tiempo es la referencia para medir si conviene paralelizar el importador.
+
+- **Licencia si el autor de Lumbras no responde:** CC BY-NC 4.0 (y CC BY-SA 4.0 para los datos de Lichess) ya permite redistribuir sin pedir permiso, siempre que se cumpla lo siguiente:
+  - atribución, con enlace a Lumbras y a la licencia;
+  - indicar el cambio: conversión de PGN a `.db3` hecha por Onyx;
+  - uso no comercial: Onyx es gratis y sin anuncios;
+  - mantener CC BY-SA en lo derivado de Lichess.
+
+  El correo es cortesía y la vía para pedir un enlace directo que permita automatizar la descarga.
+
+- **Compatibilidad con versiones viejas de Onyx:** las bases `.db3.zst` van en un catálogo con **nombre nuevo** (p. ej. `catalog/databases-v2.json`), que solo leen las versiones con soporte `.zst`. Así las versiones viejas no descargan un archivo que no saben abrir. El `databases.json` actual queda como está para ellas mientras `db.encroissant.org` responda.
+- **Proceso mensual (lo hace el autor, ~10 min de atención):**
+  1. Cuando salga la versión mensual de Lumbras, descargar OTB Complete y Online Complete, aceptando la licencia.
+  2. `node scripts/databases.mjs build --downloads <carpeta> --out <carpeta de salida> --version <AAAA-MM>`. Convierte, valida (conteos contra el mes anterior, integridad, tamaño y SHA-256) y comprime las dos bases; borra los `.db3` intermedios. ~1 h de máquina. Usar siempre la misma carpeta de salida: su `manifest.json` es la versión anterior con la que se compara.
+  3. `node scripts/databases.mjs publish --out <carpeta de salida>` muestra qué subiría y qué borraría; con `--yes` lo hace y actualiza los catálogos.
+  4. Hacer commit y push de `catalog/databases-v2.json` y su copia en `src/data/catalog/` (eso es lo que hace visible la versión a los usuarios). Borrar los `.7z` y los `.db3.zst` viejos.
 - **Tareas:**
-  1. Escribir al autor de LumbrasGigaBase por cortesía, para avisar que se alojarán las versiones `.db3` convertidas y acordar la atribución (licencias confirmadas en la decisión 2.3).
-  2. Medir el tamaño real de cada base comprimida con `zstd` en compresión alta. La de 9,57 M partidas pesaba 2,79 GB sin comprimir, así que la de ~13 M rondará ~3,8 GB: comprobar si queda por debajo de 2 GiB o si hay que dividirla.
-  3. Añadir soporte en Rust (`src-tauri/src/fs.rs`, aprovechando el crate `zstd` ya presente) para descargar y descomprimir archivos `.db3.zst` en streaming (añadiendo soporte para partes divididas solo si la medición demuestra que alguna supera 2 GiB).
-  4. Crear un **repositorio dedicado de datos** (p. ej. `ArguedasG/onyx-chess-data`, separado de `onyx-chess-lab` para no interferir con `releases/latest` del actualizador de la app) y un workflow mensual en GitHub Actions: descarga de fuentes oficiales → conversión a `.db3` → validaciones de calidad (conteos mínimos, integridad, SHA-256) → compresión `.db3.zst` → publicación mediante un paso desacoplado (inicialmente `gh release upload` con `GITHUB_TOKEN`, borrando releases viejos) → actualización automática del manifiesto/catálogo (`databases.json`, `puzzle_databases.json`), con la licencia de cada base.
-  5. Decidir qué pasa con las bases del catálogo que no se regeneran (Caissabase, AJ-COR, AJ-OTB, mb-3): alojarlas también, si su licencia lo permite, o retirarlas del catálogo. Ninguna entrada debe seguir dependiendo de `db.encroissant.org` al cerrar esta etapa.
-  6. Documentar el pipeline (ETL, validaciones, manifiesto versionado, decisiones de arquitectura) en la sección técnica de la web, en ambos idiomas.
-  7. _(Opcional futuro, al comprar dominio propio)_: conectar **Cloudflare R2** (compatible con S3, 10 GB gratis, egress ilimitado) como espejo cambiando solo el paso de publicación.
+  1. Escribir al autor de LumbrasGigaBase: cortesía, atribución y enlace directo. Lo envía el autor; el borrador ya está hecho.
+  2. ~~Medir el tamaño de cada base comprimida con `zstd`~~ **Hecho (2026-12-13):** ver la tabla de arriba.
+  3. ~~Programa de consola del pipeline~~ **Hecho (2026-12-15).** Subcomando `db-pipeline`, detrás del feature de Cargo del mismo nombre, que las versiones de la app no activan. Código en `src-tauri/src/db_pipeline.rs` y `src-tauri/src/db_pipeline/`:
+     - `convert <entrada>... <salida.db3> --base <id> --version <AAAA-MM>`: importa el `.7z` en streaming y guarda título, fuente y licencia dentro de la base. Con varias entradas (una base y sus actualizaciones) las une en una sola base.
+     - `validate <base.db3> --base <id> --version <AAAA-MM>`: integridad, referencias, metadatos, conteos, índices, ~20 000 partidas de muestra reproducidas jugada a jugada, mínimo de partidas por base y comparación con la versión anterior. Falla si se pierde más del 1 % de las partidas, salvo con `--allow-shrink`.
+     - `package <base.db3> <carpeta> --base <id> --version <AAAA-MM>`: valida, comprime a `<id>-<versión>.db3.zst`, lo descomprime para confirmar que es idéntico y actualiza `manifest.json` (versión, conteos, tamaños, SHA-256, fuente y licencias). Falla si el archivo pasa de 1900 MiB.
+     - Bases definidas en `db_pipeline/bases.rs`: `lumbras-otb`, `lumbras-online` y `aj-cor`.
+     - **Prueba con la OTB de diciembre:** todas las comprobaciones pasan. Validación 1 min 58 s, compresión 7 min 32 s, verificación 11 s; 3369 → 1166 MiB (34,6 %). Sumando la conversión, la OTB toma ~43 min de máquina.
+     - **Online de diciembre:** 6 787 256 partidas; la más reciente con fecha completa es del 2026-09-26. Conversión 18 min, compresión 3 min 20 s; 1681 → 593 MiB (35,3 %). Todas las comprobaciones pasan.
+     - **AJ-COR:** se publica en dos partes, unidas en una sola base: [AJ-CORR-000](https://ajedrezdata.com/databases/corr/correspondence-database-aj-corr-000/) (abril de 2023) y su actualización [AJ-CORR-001](https://ajedrezdata.com/databases/corr/correspondence-database-aj-corr-001/) (agosto de 2024). 1 660 474 partidas; 377 → 120 MiB. La unión no crea duplicados; hay ~33 750 (2 %) que ya venían en los archivos del autor. El pipeline rechaza la base si falta alguna de las dos partes.
+  4. ~~Soporte en la app~~ **Hecho (2026-12-15).** Sale a los usuarios en la próxima versión normal.
+     - Comando `download_database` (`src-tauri/src/fs.rs`): descomprime mientras descarga, sin guardar el `.zst`; verifica el SHA-256 y que sea SQLite, y solo entonces reemplaza el archivo. Si algo falla, la base instalada queda intacta.
+     - Catálogo nuevo `catalog/databases-v2.json`, con copia empaquetada en la app y solo las tres bases propias. El de puzzles vive en el repo de datos (tarea 6).
+     - La ventana de descargas muestra versión, tamaño de la descarga, fuente y licencias, y ofrece **Actualizar** cuando el catálogo tiene una versión más nueva. Avisa que se pierden las partidas añadidas a esa base.
+     - Arreglado de paso: si una descarga de base o de puzzles fallaba, la app no avisaba y el botón se quedaba en «Descargando».
+     - Probado con la OTB real desde un servidor local y con la Online desde GitHub Releases (593 MiB en 74 s): las bases quedan idénticas a las originales. Falta verlo en la ventana de la app.
+  5. ~~Repositorio dedicado de datos~~ **Hecho (2026-12-16):** [ArguedasG/onyx-chess-data](https://github.com/ArguedasG/onyx-chess-data), público, separado de `onyx-chess-lab` para no pisar `releases/latest` del actualizador.
+     - Una release por base y versión (`lumbras-otb-2026-12`), con créditos, licencia y SHA-256 en sus notas. Se conservan la versión actual y la anterior.
+     - `scripts/databases.mjs` publica con `gh` y comprueba el SHA-256 que calcula GitHub antes de escribir los catálogos. El destino está aislado en una función, para añadir R2 después.
+  6. ~~Conversor de puzzles y su workflow mensual~~ **Hecho (2026-12-16).** Todo vive en `onyx-chess-data` y no necesita atención del autor:
+     - `puzzles/build.py` (Python, con tests): CSV de Lichess → `.db3` con el esquema que lee `src-tauri/src/puzzle.rs`. Comprueba integridad, mínimo de puzzles y temas, filas ilegibles, conteo contra la versión anterior (falla si se pierde más del 1 %), ~5000 soluciones reproducidas jugada a jugada y que el `.zst` restaure los mismos bytes.
+     - `.github/workflows/lichess-puzzles.yml`: corre los días 5 y 12 de cada mes (el segundo es un reintento y no hace nada si el mes ya está publicado). Publica la release, comprueba el SHA-256, actualiza el catálogo y conserva la versión actual y la anterior. También se puede lanzar a mano, sin publicar por defecto.
+     - El catálogo de puzzles es `catalog/puzzle_databases.json` **del repo de datos** (`PUZZLE_CATALOG_URL` en `src/utils/http.ts`), porque el workflow no puede escribir en `onyx-chess-lab`. Antes de cada versión de la app, copiarlo a `src/data/catalog/puzzle_databases.json`.
+     - **Números estables:** cada puzzle se numera con su id de Lichess en base 62, no por orden de fila. Así el progreso y los conjuntos guardados siguen apuntando al mismo puzzle después de actualizar. La base vieja numeraba por fila, así que sus números no coinciden con los nuevos; las dos pueden convivir, porque son archivos distintos.
+     - La app muestra versión, tamaño, fuente y licencia de los puzzles y ofrece **Actualizar**.
+     - **Diciembre de 2026:** 6 217 718 puzzles, 73 temas, 0 filas ilegibles; 1292 → 350 MiB, ~12 min en Actions. Descargada de GitHub con el código de la app en 39 s, idéntica. Sacar 100 puzzles tarda entre 0,08 y 0,7 s según el filtro. Falta verlo en la ventana de la app.
+  7. Decidir qué pasa con las bases del catálogo que no se regeneran (Caissabase, AJ-COR, AJ-OTB, mb-3). **Regla acordada (2026-12-14):** se alojan una sola vez tal cual si su licencia permite redistribuirlas; si no, se retiran del catálogo nuevo. Ninguna entrada debe seguir dependiendo de `db.encroissant.org` al cerrar esta etapa. Revisión de licencias (2026-12-14):
+     - **Caissabase 2024:** sin licencia verificable. `caissabase.co.uk` ya redirige a un sitio ajeno al ajedrez, así que el proyecto parece abandonado. **Se retira.**
+     - **MillionBase (mb-3):** sin licencia verificable. El proyecto dejó de actualizarse y su página de descarga conocida (rebel13.nl) da error. **Se retira.**
+     - **Ajedrez Data, AJ-COR y AJ-OTB** (Mario Lacunza, https://ajedrezdata.com/): el autor declara las partidas de dominio público, quita los comentarios y libera sus bases. No hay una licencia formal tipo Creative Commons. Última versión: agosto de 2024 (AJ-OTB-001 y AJ-CORR-001), en PGN. **Se pueden alojar.** Convertirlas con el pipeline desde su PGN, en lugar de copiar el `.db3` de En Croissant, deja el proceso reproducible.
+       - **AJ-COR** es la única base de partidas por correspondencia del catálogo: aporta contenido que no está en Lumbras.
+       - **AJ-OTB** está casi entera dentro de Lumbras OTB Complete, que es más grande y se actualiza cada mes. **Se retira por redundante** (decidido el 2026-12-14).
+  8. ~~Documentar el pipeline en la web~~ **Hecho (2026-12-16):** página `technical/data-pipeline` en español e inglés, enlazada desde la arquitectura y la guía de bases. Hacer push de la web junto con la versión de la app que trae el catálogo nuevo: la guía ya describe el botón **Actualizar**.
+  9. _(Opcional, futuro)_ Conectar **Cloudflare R2** como espejo con el dominio propio (compatible con S3, 10 GB gratis, egress ilimitado), cambiando solo el paso de publicación.
 
 ### Etapa 6 — Difusión pública y futuro opcional (Cloud / IA)
 
-- Compartir Onyx en comunidades una vez listas las Etapas 3 y 5 (con pequeños ciclos intermedios de bugfixes y mejoras). La firma de Windows **no** es requisito: la difusión sale con el instalador sin firmar y la guía de SmartScreen.
+- Compartir Onyx en comunidades una vez lista la Etapa 5 y los videos cortos de la web (con pequeños ciclos intermedios de bugfixes y mejoras). La firma de Windows **no** es requisito: la difusión sale con el instalador sin firmar y la guía de SmartScreen.
   - primero el grupo de ajedrez local (hispanohablante);
   - después TEC, clubes, Discord y Reddit.
-- **Después de la primera difusión:** enviar la solicitud a SignPath Foundation (Etapa 4) citando esas publicaciones como reputación. Orden: Etapa 5 → difusión sin firma → SignPath.
+- **Después de la primera difusión:** enviar la solicitud a SignPath Foundation (Etapa 4) citando esas publicaciones como reputación. Orden: Etapa 5 → videos cortos de la web → difusión sin firma → SignPath.
 - Evaluar servicios opcionales en la nube o IA paga únicamente si existe masa crítica real de usuarios y demanda validada (la app local continúa 100 % libre bajo GPLv3).
 
 ---
 
 ## 5. Para retomar en el próximo chat
 
-1. **Arrancar la Etapa 5 (pipeline de bases).** Es la siguiente etapa: la firma de Windows (Etapa 4) quedó pospuesta hasta después de la difusión y nada de la Etapa 5 depende de ella. Primeras tareas:
-   - escribir al autor de LumbrasGigaBase (tarea 1);
-   - medir el tamaño de cada base comprimida con `zstd` (tarea 2), que decide si hacen falta partes divididas;
-   - soporte de `.db3.zst` en Rust (tarea 3), que llega a los usuarios en una versión normal de la app.
-2. **Probar en la app** el nuevo "Ver solución" de Táctica (se reproduce en el tablero principal), que solo está cubierto por tests.
-3. **Pendientes del dominio en Porkbun:** 2FA, renovación automática, bloqueo de transferencia y, si se quiere, reenvío de correo.
+1. **Etapa 5 (pipeline de bases): terminada, en la 0.32.0.** Queda:
+   - enviar el correo al autor de LumbrasGigaBase (tarea 1; el borrador ya está hecho, lo envía el autor);
+   - ~~ver la ventana de descargas nueva en la app e instalar una base desde ella~~ (hecho por el autor con la Gigabase);
+   - instalar también los puzzles desde su ventana y resolver algunos. Con esto las bases ya no dependen de `db.encroissant.org`; queda una compilación de Lc0 en `engines.json`;
+   - comprobar hacia el 5 de enero de 2027 que el workflow de puzzles corrió solo;
+   - opcional: paralelizar el importador, que es el paso más lento (~32 min en la OTB);
+   - decidido el 2026-12-14: Trusted Identity queda fuera, y Caissabase, mb-3 y AJ-OTB se retiran. AJ-COR se aloja, convertida desde su PGN (tarea 7).
+   - **actualizar una base renumera jugadores y partidas (2026-12-16), arreglado y pendiente de ver en la app:** `download_database` compara la versión instalada con la nueva (`src-tauri/src/db/relink.rs`) y `src/state/databaseLinks.ts` mueve fichas, análisis, «Mis errores», ejercicios y tableros abiertos. Debe salir en la misma versión que el catálogo nuevo;
+   - **reportes de Med_Riad (2026-12-16), arreglados y pendientes de ver en la app:** un mate en una línea de análisis cambiaba el resultado de la partida; importar sobre un tablero ya abierto no mostraba la partida; reiniciar el progreso de un set o carpeta de Táctica; borrar partidas desde Jugadores (y que «Actualizar» no las traiga de vuelta); textos con `&#x2F;` en lugar de `/`.
+2. **Después de la Etapa 5:** videos cortos de funciones para la web; luego la difusión y, al final, SignPath.
+3. **Probar en la app** el nuevo "Ver solución" de Táctica (se reproduce en el tablero principal), que solo está cubierto por tests.
+4. **Pendientes del dominio en Porkbun:** 2FA, renovación automática, bloqueo de transferencia y, si se quiere, reenvío de correo.

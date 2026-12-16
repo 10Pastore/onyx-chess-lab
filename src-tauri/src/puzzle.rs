@@ -149,6 +149,13 @@ struct DatabaseFacts {
 
 static FACTS: Lazy<Mutex<DatabaseFacts>> = Lazy::new(|| Mutex::new(DatabaseFacts::default()));
 
+/// Drops what is remembered of the open databases, because the file of one changed: a new version
+/// has other puzzles under the same path.
+pub(crate) fn forget_puzzle_databases() {
+    *FACTS.lock().unwrap_or_else(|p| p.into_inner()) = DatabaseFacts::default();
+    *PUZZLE_CACHE.lock().unwrap_or_else(|p| p.into_inner()) = PuzzleCache::default();
+}
+
 fn max_puzzle_id(file: &str, db: &mut diesel::SqliteConnection) -> Result<i32, Error> {
     if let Some(id) = FACTS
         .lock()
@@ -336,7 +343,7 @@ fn sample_puzzles_from(
     Ok(found)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct PuzzleCache {
     file: String,
     filter: Option<PuzzleFilter>,
@@ -345,17 +352,11 @@ struct PuzzleCache {
 
 const CACHE_SIZE: usize = 20;
 
+static PUZZLE_CACHE: Lazy<Mutex<PuzzleCache>> = Lazy::new(|| Mutex::new(PuzzleCache::default()));
+
 #[tauri::command]
 #[specta::specta]
 pub async fn get_puzzle(file: String, filter: PuzzleFilter) -> Result<Puzzle, Error> {
-    static PUZZLE_CACHE: Lazy<Mutex<PuzzleCache>> = Lazy::new(|| {
-        Mutex::new(PuzzleCache {
-            file: String::new(),
-            filter: None,
-            cache: VecDeque::new(),
-        })
-    });
-
     // A failed query must not poison the cache for the rest of the session.
     let mut cache = PUZZLE_CACHE
         .lock()
@@ -433,6 +434,21 @@ pub struct PuzzleDatabaseInfo {
     puzzle_count: i32,
     storage_size: u64,
     path: String,
+    /// Month of the source (`YYYY-MM`), in the databases Onyx publishes.
+    version: Option<String>,
+}
+
+/// The version stored in the `info` table, which only the databases Onyx publishes have.
+fn puzzle_db_version(db: &mut diesel::SqliteConnection) -> Option<String> {
+    #[derive(diesel::QueryableByName)]
+    struct Version {
+        #[diesel(sql_type = diesel::sql_types::Text)]
+        value: String,
+    }
+    diesel::sql_query("SELECT value FROM info WHERE name = 'Version'")
+        .get_result::<Version>(db)
+        .ok()
+        .map(|version| version.value)
 }
 
 #[tauri::command]
@@ -466,6 +482,7 @@ fn puzzle_db_info(path: PathBuf) -> Result<PuzzleDatabaseInfo, Error> {
         puzzle_count,
         storage_size,
         path: path.to_string_lossy().to_string(),
+        version: puzzle_db_version(&mut db),
     })
 }
 
@@ -534,6 +551,99 @@ mod tests {
                 .contains("games.db3 is not a puzzle database"),
             "{error}"
         );
+    }
+
+    /// A database as `puzzles/build.py` of onyx-chess-data writes it: numbers made from the
+    /// Lichess ids, far apart from each other, and an `info` table.
+    #[test]
+    fn published_databases_tell_their_version_and_are_sampled() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Lichess Puzzles.db3");
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch(
+            "CREATE TABLE info (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE puzzles (id INTEGER PRIMARY KEY, fen TEXT, moves TEXT, rating INTEGER,
+                 rating_deviation INTEGER, popularity INTEGER, nb_plays INTEGER);
+             CREATE TABLE themes (id INTEGER PRIMARY KEY, name TEXT UNIQUE);
+             CREATE TABLE puzzle_themes (puzzle_id INTEGER, theme_id INTEGER,
+                 PRIMARY KEY (theme_id, puzzle_id)) WITHOUT ROWID;
+             INSERT INTO themes VALUES (1, 'fork'), (2, 'mate');",
+        )
+        .unwrap();
+        for number in [230_000_000, 460_000_000, 690_000_000, 916_132_831] {
+            db.execute(
+                "INSERT INTO puzzles VALUES (?1, ?2, 'a b', 1500, 75, 90, 100)",
+                (number, FEN),
+            )
+            .unwrap();
+            db.execute("INSERT INTO puzzle_themes VALUES (?1, 1)", [number])
+                .unwrap();
+        }
+        let version = |path: &Path| puzzle_db_info(path.to_path_buf()).unwrap().version;
+        assert_eq!(version(&path), None);
+        db.execute("INSERT INTO info VALUES ('Version', '2026-12')", [])
+            .unwrap();
+        assert_eq!(version(&path).as_deref(), Some("2026-12"));
+
+        let file = path.to_string_lossy();
+        let mut connection = open_puzzle_db(&file).unwrap();
+        for themes in [vec![], vec!["fork".to_string()]] {
+            let filter = PuzzleFilter { themes, ..filter() };
+            let found =
+                sample_puzzles_from(&file, &mut connection, &filter, 4, &HashSet::new()).unwrap();
+            assert_eq!(found.len(), 4);
+        }
+
+        // A replaced file is read again instead of trusting what was remembered.
+        db.execute("INSERT INTO puzzle_themes VALUES (230000000, 2)", [])
+            .unwrap();
+        assert_eq!(theme_size(&file, 2, &mut connection).unwrap(), 1);
+        db.execute("DELETE FROM puzzle_themes WHERE theme_id = 2", [])
+            .unwrap();
+        assert_eq!(theme_size(&file, 2, &mut connection).unwrap(), 1);
+        forget_puzzle_databases();
+        assert_eq!(theme_size(&file, 2, &mut connection).unwrap(), 0);
+    }
+
+    /// Samples a published database: `ONYX_TEST_PUZZLE_DB` is the path of its `.db3`.
+    #[test]
+    #[ignore = "needs a real puzzle database"]
+    fn real_database_is_sampled_quickly_and_evenly() {
+        let file = std::env::var("ONYX_TEST_PUZZLE_DB").expect("ONYX_TEST_PUZZLE_DB");
+        let info = puzzle_db_info(PathBuf::from(&file)).unwrap();
+        println!("{} puzzles, version {:?}", info.puzzle_count, info.version);
+        let mut db = open_puzzle_db(&file).unwrap();
+        let max_id = max_puzzle_id(&file, &mut db).unwrap();
+        let filters = [
+            ("any", filter()),
+            (
+                "theme",
+                PuzzleFilter {
+                    themes: vec!["fork".to_string()],
+                    min_popularity: Some(70),
+                    ..filter()
+                },
+            ),
+            (
+                "rare",
+                PuzzleFilter {
+                    themes: vec!["underPromotion".to_string(), "endgame".to_string()],
+                    match_all_themes: true,
+                    ..filter()
+                },
+            ),
+        ];
+        for (name, filter) in filters {
+            let started = std::time::Instant::now();
+            let found = sample_puzzles_from(&file, &mut db, &filter, 100, &HashSet::new()).unwrap();
+            let elapsed = started.elapsed();
+            assert_eq!(found.len(), 100, "{name}");
+            let mut quarters = [0; 4];
+            for puzzle in &found {
+                quarters[(i64::from(puzzle.id) * 4 / (i64::from(max_id) + 1)) as usize] += 1;
+            }
+            println!("{name}: 100 puzzles in {elapsed:?}, by quarter of the ids {quarters:?}");
+        }
     }
 
     fn puzzle(rating: i32, popularity: i32, plays: i32, moves: &str, fen: &str) -> Puzzle {

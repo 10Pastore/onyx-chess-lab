@@ -1,9 +1,24 @@
 [
   {
-    "title": "Lichess Puzzles 2026",
-    "description": "A collection of all puzzles from Lichess.org",
-    "puzzleCount": 5751400,
-    "storageSize": 1172987904,
-    "downloadLink": "https://db.encroissant.org/Lichess Puzzles 2026.db3"
+    "id": "lichess-puzzles",
+    "version": "2026-12",
+    "title": "Lichess Puzzles",
+    "description": "All the puzzles of Lichess, with their themes.",
+    "puzzleCount": 6217718,
+    "storageSize": 1355030528,
+    "compressed_size": 367317862,
+    "sha256": "a7d3d4f68be39823184fc238a931179964a86d4542d98c3f4e47227f6dd4c330",
+    "source": {
+      "name": "Lichess",
+      "url": "https://database.lichess.org/#puzzles"
+    },
+    "licenses": [
+      {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "applies_to": "database"
+      }
+    ],
+    "downloadLink": "https://github.com/ArguedasG/onyx-chess-data/releases/download/lichess-puzzles-2026-12/lichess-puzzles-2026-12.db3.zst"
   }
 ]

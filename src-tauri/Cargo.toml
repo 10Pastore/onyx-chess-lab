@@ -91,3 +91,5 @@ default = ["custom-protocol"]
 # this feature is used for production builds where `devPath` points to the filesystem
 # DO NOT remove this
 custom-protocol = ["tauri/custom-protocol"]
+# Console database pipeline (`db-pipeline` subcommand). Never enabled in app releases.
+db-pipeline = ["zstd/zstdmt"]

@@ -440,6 +440,17 @@ async deleteDbGame(file: string, gameId: number) : Promise<Result<null, string>>
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Deletes several games at once. Returns how many were removed.
+ */
+async deleteDbGames(file: string, gameIds: number[]) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_db_games", { file, gameIds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async writeDbGame(file: string, gameId: number, pgn: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("write_db_game", { file, gameId, pgn }) };
@@ -483,6 +494,20 @@ async writeGame(filePath: string, n: number, pgn: string) : Promise<Result<null,
 async downloadFile(id: string, url: string, path: string, token: string | null, finalize: boolean | null, totalSize: number | null) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("download_file", { id, url, path, token, finalize, totalSize }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Downloads a database of the catalog to `path`, replacing the version already there only once
+ * the new one is complete and verified. A `.db3.zst` is decompressed on the way and must come
+ * with the SHA-256 of the compressed file. `links` are the players and games of the installed
+ * version that Onyx has saved; they are returned with their numbers in the new one.
+ */
+async downloadDatabase(id: string, url: string, path: string, sha256: string | null, links: DatabaseLinks | null) : Promise<Result<MovedLinks | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("download_database", { id, url, path, sha256, links }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1406,6 +1431,18 @@ skipped: string[];
  */
 leftovers: string[] }
 export type DatabaseInfo = { title: string; description: string; player_count: number; event_count: number; game_count: number; storage_size: bigint; filename: string; indexed: boolean }
+/**
+ * What Onyx has saved that points to a database about to be replaced.
+ */
+export type DatabaseLinks = { 
+/**
+ * Names, exactly as the database stores them.
+ */
+players: string[]; 
+/**
+ * Ids in the installed version.
+ */
+games: number[] }
 export type DatabaseProgress = { id: string; progress: number }
 export type DatabaseQualityDetails = { games: number; 
 /**
@@ -1601,6 +1638,26 @@ export type ModelGameExperimentKind = "single" | "batch"
 export type ModelGameExperimentStatus = "running" | "completed" | "cancelled"
 export type ModelGameExperimentSummary = { experimentId: string; ownerId: string; kind: ModelGameExperimentKind; status: ModelGameExperimentStatus; createdAt: string; updatedAt: string; whitePlayer: string; blackPlayer: string; initialFen: string; totalGames: number; completedGames: number; failedGames: number; recordedGames: number }
 export type MoveAnalysis = { best: BestMoves[]; novelty: boolean; is_sacrifice: boolean }
+/**
+ * Where the links of the previous version are in the new one. What is missing was not found.
+ */
+export type MovedLinks = { players: MovedPlayer[]; 
+/**
+ * Old and new id.
+ */
+games: ([number, number])[]; 
+/**
+ * Whether a version was installed: without one, games cannot be recognised.
+ */
+replaced: boolean }
+/**
+ * A player of the previous version, in the new one.
+ */
+export type MovedPlayer = { name: string; id: number; 
+/**
+ * Differs from `name` when the author of the database corrected it.
+ */
+new_name: string }
 export type NormalizedGame = { id: number; fen: string; event: string; event_id: number; site: string; site_id: number; date?: string | null; time?: string | null; round?: string | null; white: string; white_id: number; white_elo?: number | null; black: string; black_id: number; black_elo?: number | null; result: Outcome; time_control?: string | null; eco?: string | null; opening?: string | null; ply_count?: number | null; moves: string }
 export type OpeningBookConfig = { path: string; maxPly?: bigint }
 export type OpeningLineSide = "white" | "black" | "both"
@@ -2041,7 +2098,11 @@ modelByRecent?: boolean | null }
 export type ProgressEvent = { id: string; progress: number; finished: boolean }
 export type ProgressItem = { id: string; progress: number; finished: boolean }
 export type Puzzle = { id: number; fen: string; moves: string; rating: number; rating_deviation: number; popularity: number; nb_plays: number }
-export type PuzzleDatabaseInfo = { title: string; description: string; puzzleCount: number; storageSize: bigint; path: string }
+export type PuzzleDatabaseInfo = { title: string; description: string; puzzleCount: number; storageSize: bigint; path: string; 
+/**
+ * Month of the source (`YYYY-MM`), in the databases Onyx publishes.
+ */
+version: string | null }
 /**
  * What a puzzle must satisfy. Themes combine with "any" (a mix) or "all" (every theme at once);
  * popularity and plays are the quality signals of the Lichess database (popularity goes from

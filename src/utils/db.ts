@@ -8,12 +8,16 @@ import {
     type NormalizedGame,
     type Player,
     type PlayerQuery,
-    type PuzzleDatabaseInfo,
     type QueryResponse,
 } from "@/bindings";
 import type { LocalOptions } from "@/components/panels/database/DatabasePanel";
 import { getDatabasesDir } from "@/utils/directories";
-import { loadDatabaseCatalog, loadPuzzleDatabaseCatalog } from "@/utils/catalog";
+import {
+    type DatabaseCatalogEntry,
+    type PuzzleCatalogEntry,
+    loadDatabaseCatalog,
+    loadPuzzleDatabaseCatalog,
+} from "@/utils/catalog";
 import { CATALOG_SWR_OPTIONS } from "@/utils/http";
 import { unwrap } from "./unwrap";
 
@@ -142,7 +146,7 @@ async function getDatabase(name: string): Promise<DatabaseInfo> {
 export function useDefaultDatabases(opened: boolean) {
     const { data, error, isLoading, mutate } = useSWR(
         opened ? "default-dbs" : null,
-        () => loadDatabaseCatalog<SuccessDatabaseInfo & { downloadLink: string }>(),
+        () => loadDatabaseCatalog<DatabaseCatalogEntry>(),
         CATALOG_SWR_OPTIONS,
     );
     return {
@@ -154,10 +158,8 @@ export function useDefaultDatabases(opened: boolean) {
     };
 }
 
-export async function getDefaultPuzzleDatabases(): Promise<
-    (PuzzleDatabaseInfo & { downloadLink: string })[]
-> {
-    return loadPuzzleDatabaseCatalog<PuzzleDatabaseInfo & { downloadLink: string }>();
+export async function getDefaultPuzzleDatabases(): Promise<PuzzleCatalogEntry[]> {
+    return loadPuzzleDatabaseCatalog<PuzzleCatalogEntry>();
 }
 
 export interface Opening {

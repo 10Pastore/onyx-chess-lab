@@ -13,6 +13,7 @@ mod position_query;
 mod position_tree;
 mod quality;
 mod quality_scan;
+pub mod relink;
 mod schema;
 mod search;
 mod search_index;
@@ -87,9 +88,9 @@ pub use self::search::{
     NoveltyReference, PositionQueryJs, PositionSearchCache,
 };
 
-const DATABASE_VERSION: &str = "1.0.0";
+pub(crate) const DATABASE_VERSION: &str = "1.0.0";
 
-const INDEXES_SQL: &str = include_str!("indexes.sql");
+pub(crate) const INDEXES_SQL: &str = include_str!("indexes.sql");
 
 const DELETE_INDEXES_SQL: &str = include_str!("delete_indexes.sql");
 
@@ -268,6 +269,15 @@ fn invalidate_search_index(state: &AppState, db_path: &Path) -> Result<(), Error
     }
 }
 
+/// Closes a database and drops what was derived from it, so its file can be replaced or deleted.
+pub(crate) fn forget_database(state: &AppState, db_path: &Path) -> Result<(), Error> {
+    invalidate_search_index(state, db_path)?;
+    state
+        .connection_pool
+        .remove(db_path.to_string_lossy().as_ref());
+    Ok(())
+}
+
 fn mark_search_index_current(db_path: &Path) -> Result<(), Error> {
     let index_path = get_index_path(db_path);
     if !MmapSearchIndex::is_valid(&index_path) {
@@ -291,6 +301,52 @@ fn partial_database_path(db_path: &Path) -> PathBuf {
     let mut partial = db_path.as_os_str().to_os_string();
     partial.push(".partial");
     PathBuf::from(partial)
+}
+
+/// Seconds since 1970 of a game whose date and time are both known.
+fn game_timestamp(date: Option<&str>, time: Option<&str>) -> Option<i64> {
+    let date = NaiveDate::parse_from_str(date?, "%Y.%m.%d").ok()?;
+    let time = NaiveTime::parse_from_str(time?, "%H:%M:%S").ok()?;
+    Some(date.and_time(time).and_utc().timestamp())
+}
+
+/// `Info` row with the timestamp of the newest game the user deleted. An account sync asks for
+/// the games after the last one in the database, so without it a deleted last game would return.
+const LAST_DELETED_GAME: &str = "LastDeletedGame";
+
+fn last_deleted_game(db: &mut SqliteConnection) -> Result<Option<i64>, diesel::result::Error> {
+    let value = info::table
+        .filter(info::name.eq(LAST_DELETED_GAME))
+        .select(info::value)
+        .first::<Option<String>>(db)
+        .optional()?;
+    Ok(value.flatten().and_then(|value| value.parse().ok()))
+}
+
+/// Deletes games and whatever only they used. Returns how many there were.
+fn delete_games(db: &mut SqliteConnection, game_ids: &[i32]) -> Result<usize, Error> {
+    // SQLite limits the variables of a query.
+    let mut newest = last_deleted_game(db)?;
+    let mut deleted = 0;
+    for ids in game_ids.chunks(500) {
+        let dates: Vec<(Option<String>, Option<String>)> = games::table
+            .filter(games::id.eq_any(ids))
+            .select((games::date, games::time))
+            .load(db)?;
+        newest = dates
+            .iter()
+            .filter_map(|(date, time)| game_timestamp(date.as_deref(), time.as_deref()))
+            .chain(newest)
+            .max();
+        deleted += diesel::delete(games::table.filter(games::id.eq_any(ids))).execute(db)?;
+    }
+    if let Some(newest) = newest {
+        update_info_count(db, LAST_DELETED_GAME, newest)?;
+    }
+    let game_count: i64 = games::table.count().get_result(db)?;
+    update_info_count(db, "GameCount", game_count)?;
+    delete_orphaned_data(db)?;
+    Ok(deleted)
 }
 
 fn update_info_count(
@@ -500,15 +556,7 @@ impl Visitor for Importer {
 
     fn end_headers(&mut self) -> Skip {
         // Skip games with timestamp before
-        let cur_timestamp = self.game.date.as_ref().and_then(|date| {
-            let date = NaiveDate::parse_from_str(date, "%Y.%m.%d").ok()?;
-            let time = self
-                .game
-                .time
-                .as_ref()
-                .and_then(|time| NaiveTime::parse_from_str(time, "%H:%M:%S").ok())?;
-            Some(date.and_time(time).and_utc().timestamp())
-        });
+        let cur_timestamp = game_timestamp(self.game.date.as_deref(), self.game.time.as_deref());
 
         if let (Some(cur_timestamp), Some(timestamp)) = (cur_timestamp, self.timestamp) {
             if cur_timestamp <= timestamp {
@@ -612,6 +660,71 @@ impl Visitor for Importer {
     }
 }
 
+/// One PGN stream for [`convert_pgn_sources`]: the name shown in progress and its reader.
+pub(crate) type PgnSource = (Option<String>, Box<dyn std::io::Read + Send>);
+
+/// What a PGN conversion reports while it runs.
+pub(crate) enum ConvertEvent<'a> {
+    /// `importing`, `indexing` or `finalizing`.
+    Phase(&'static str),
+    /// Every 1000 games: games imported so far, milliseconds since import began, current file.
+    Progress(usize, u32, Option<&'a str>),
+}
+
+/// What a finished PGN conversion produced.
+#[derive(Debug, Clone, Copy, Default)]
+#[cfg_attr(not(feature = "db-pipeline"), allow(dead_code))]
+pub(crate) struct ConvertSummary {
+    pub imported_games: usize,
+    pub game_count: i64,
+    pub player_count: i64,
+    pub event_count: i64,
+    pub site_count: i64,
+    pub import_time: Duration,
+    pub index_time: Duration,
+    pub finalize_time: Duration,
+}
+
+/// Opens a PGN file, decompressing `.bz2` and `.zst` on the fly.
+pub(crate) fn open_pgn_file(file_path: &Path) -> Result<PgnSource, Error> {
+    let name = file_path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned());
+    let extension = file_path.extension();
+    let file = File::open(file_path)?;
+    let reader: Box<dyn std::io::Read + Send> = if extension == Some("bz2".as_ref()) {
+        Box::new(bzip2::read::MultiBzDecoder::new(file))
+    } else if extension == Some("zst".as_ref()) {
+        Box::new(zstd::Decoder::new(file)?)
+    } else {
+        Box::new(file)
+    };
+    Ok((name, reader))
+}
+
+/// Replays the main line of a stored game and returns its number of plies, or an error if a move
+/// is not legal where it was played. The database pipeline uses it to check stored games.
+#[cfg(feature = "db-pipeline")]
+pub(crate) fn replay_stored_moves(moves: &[u8], fen: Option<&str>) -> Result<usize, Error> {
+    let mut position = match fen {
+        Some(fen) => {
+            let setup = Fen::from_ascii(fen.as_bytes())?.into_setup();
+            let castling_mode = CastlingMode::detect(&setup);
+            Chess::from_setup(setup, castling_mode)
+                .or_else(PositionError::ignore_too_much_material)?
+        }
+        None => Chess::default(),
+    };
+    let mut plies = 0;
+    for byte in iter_mainline_move_bytes(moves) {
+        let played = decode_move(byte, &position)
+            .ok_or_else(|| Error::InvalidRequest(format!("illegal move at ply {}", plies + 1)))?;
+        position.play_unchecked(&played);
+        plies += 1;
+    }
+    Ok(plies)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn convert_pgn(
@@ -626,27 +739,6 @@ pub async fn convert_pgn(
     if files.is_empty() {
         return Ok(());
     }
-
-    let description = description.unwrap_or_default();
-    let db_exists = db_path.exists();
-    let working_path = if db_exists {
-        invalidate_search_index(&state, &db_path)?;
-        db_path.clone()
-    } else {
-        let partial_path = partial_database_path(&db_path);
-        let partial_key = partial_path.to_string_lossy().into_owned();
-        state.connection_pool.remove(&partial_key);
-        match remove_file(&partial_path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-        partial_path
-    };
-
-    let _ = app.emit("convert_phase", "importing");
-    let working_key = working_path.to_string_lossy().into_owned();
-    let conversion_start = Instant::now();
     let source_bytes: u64 = files
         .iter()
         .filter_map(|file| file.metadata().ok().map(|metadata| metadata.len()))
@@ -657,10 +749,65 @@ pub async fn convert_pgn(
         source_bytes,
         db_path
     );
+    let sources = files.iter().map(|file| open_pgn_file(file));
+    convert_pgn_sources(
+        sources,
+        &db_path,
+        timestamp.map(|t| t as i64),
+        &title,
+        &description.unwrap_or_default(),
+        &state,
+        &mut |event| match event {
+            ConvertEvent::Phase(phase) => {
+                let _ = app.emit("convert_phase", phase);
+            }
+            ConvertEvent::Progress(games, elapsed, file) => {
+                let _ = app.emit(
+                    "convert_progress",
+                    (games, elapsed, file.map(str::to_owned)),
+                );
+            }
+        },
+    )?;
+    Ok(())
+}
+
+/// Imports PGN streams into `db_path`, creating it if it does not exist. A new database is
+/// written to `<db_path>.partial` first and renamed only when complete. Works without Tauri, so
+/// the database pipeline can run it from the console.
+pub(crate) fn convert_pgn_sources(
+    sources: impl IntoIterator<Item = Result<PgnSource, Error>>,
+    db_path: &Path,
+    timestamp: Option<i64>,
+    title: &str,
+    description: &str,
+    state: &AppState,
+    progress: &mut dyn FnMut(ConvertEvent),
+) -> Result<ConvertSummary, Error> {
+    let db_exists = db_path.exists();
+    let working_path = if db_exists {
+        invalidate_search_index(state, db_path)?;
+        db_path.to_path_buf()
+    } else {
+        let partial_path = partial_database_path(db_path);
+        let partial_key = partial_path.to_string_lossy().into_owned();
+        state.connection_pool.remove(&partial_key);
+        match remove_file(&partial_path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        partial_path
+    };
+
+    progress(ConvertEvent::Phase("importing"));
+    let working_key = working_path.to_string_lossy().into_owned();
+    let conversion_start = Instant::now();
+    let mut summary = ConvertSummary::default();
 
     let conversion_result = (|| -> Result<(), Error> {
         let db = &mut get_db_or_create(
-            &state,
+            state,
             &working_key,
             ConnectionOptions {
                 enable_foreign_keys: false,
@@ -673,8 +820,8 @@ pub async fn convert_pgn(
             db.batch_execute(CREATE_TABLES_SQL)?;
             for (name, value) in [
                 ("Version", DATABASE_VERSION),
-                ("Title", title.as_str()),
-                ("Description", description.as_str()),
+                ("Title", title),
+                ("Description", description),
             ] {
                 insert_into(info::table)
                     .values((info::name.eq(name), info::value.eq(value)))
@@ -682,25 +829,18 @@ pub async fn convert_pgn(
             }
         }
 
+        // An update of an account never brings back the games deleted from it.
+        let timestamp = match timestamp {
+            Some(since) if db_exists => last_deleted_game(db)?.max(Some(since)),
+            other => other,
+        };
+
         let start = Instant::now();
         let mut imported_games = 0usize;
 
-        for file_path in files {
-            let current_file_name = file_path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned());
-            let extension = file_path.extension();
-            let file = File::open(&file_path)?;
-
-            let uncompressed: Box<dyn std::io::Read + Send> = if extension == Some("bz2".as_ref()) {
-                Box::new(bzip2::read::MultiBzDecoder::new(file))
-            } else if extension == Some("zst".as_ref()) {
-                Box::new(zstd::Decoder::new(file)?)
-            } else {
-                Box::new(file)
-            };
-
-            let mut importer = Importer::new(timestamp.map(|t| t as i64));
+        for source in sources {
+            let (current_file_name, uncompressed) = source?;
+            let mut importer = Importer::new(timestamp);
             let mut file_imported_games = 0usize;
 
             db.transaction::<_, diesel::result::Error, _>(|db| {
@@ -711,14 +851,11 @@ pub async fn convert_pgn(
                 {
                     if (imported_games + file_imported_games).is_multiple_of(1000) {
                         let elapsed = start.elapsed().as_millis() as u32;
-                        let _ = app.emit(
-                            "convert_progress",
-                            (
-                                imported_games + file_imported_games,
-                                elapsed,
-                                current_file_name.clone(),
-                            ),
-                        );
+                        progress(ConvertEvent::Progress(
+                            imported_games + file_imported_games,
+                            elapsed,
+                            current_file_name.as_deref(),
+                        ));
                     }
                     game.insert_to_db(db)?;
                     file_imported_games += 1;
@@ -729,31 +866,33 @@ pub async fn convert_pgn(
             imported_games += file_imported_games;
         }
 
+        summary.imported_games = imported_games;
+        summary.import_time = conversion_start.elapsed();
         info!(
             "Imported {} games in {:?}",
-            imported_games,
-            conversion_start.elapsed()
+            imported_games, summary.import_time
         );
 
         if !db_exists {
-            let _ = app.emit("convert_phase", "indexing");
+            progress(ConvertEvent::Phase("indexing"));
             let indexing_start = Instant::now();
             db.batch_execute(INDEXES_SQL)?;
-            info!("Created database indexes in {:?}", indexing_start.elapsed());
+            summary.index_time = indexing_start.elapsed();
+            info!("Created database indexes in {:?}", summary.index_time);
         }
 
-        let _ = app.emit("convert_phase", "finalizing");
+        progress(ConvertEvent::Phase("finalizing"));
         let finalizing_start = Instant::now();
-        let game_count: i64 = games::table.count().get_result(db)?;
-        let player_count: i64 = players::table.count().get_result(db)?;
-        let event_count: i64 = events::table.count().get_result(db)?;
-        let site_count: i64 = sites::table.count().get_result(db)?;
+        summary.game_count = games::table.count().get_result(db)?;
+        summary.player_count = players::table.count().get_result(db)?;
+        summary.event_count = events::table.count().get_result(db)?;
+        summary.site_count = sites::table.count().get_result(db)?;
 
         for (name, value) in [
-            ("GameCount", game_count),
-            ("PlayerCount", player_count),
-            ("EventCount", event_count),
-            ("SiteCount", site_count),
+            ("GameCount", summary.game_count),
+            ("PlayerCount", summary.player_count),
+            ("EventCount", summary.event_count),
+            ("SiteCount", summary.site_count),
         ] {
             insert_into(info::table)
                 .values((info::name.eq(name), info::value.eq(value.to_string())))
@@ -762,10 +901,8 @@ pub async fn convert_pgn(
                 .set(info::value.eq(value.to_string()))
                 .execute(db)?;
         }
-        info!(
-            "Finalized database metadata in {:?}",
-            finalizing_start.elapsed()
-        );
+        summary.finalize_time = finalizing_start.elapsed();
+        info!("Finalized database metadata in {:?}", summary.finalize_time);
 
         Ok(())
     })();
@@ -787,7 +924,7 @@ pub async fn convert_pgn(
     }
 
     if !db_exists {
-        std::fs::rename(&working_path, &db_path)?;
+        std::fs::rename(&working_path, db_path)?;
     }
 
     info!(
@@ -796,7 +933,7 @@ pub async fn convert_pgn(
         conversion_start.elapsed()
     );
 
-    Ok(())
+    Ok(summary)
 }
 
 pub fn generate_search_index(db_path: &Path, state: &AppState) -> Result<(), Error> {
@@ -1885,12 +2022,8 @@ pub async fn delete_database(
     file: PathBuf,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), Error> {
-    invalidate_search_index(&state, &file)?;
-    let pool = &state.connection_pool;
-    let path_str = file.to_str().unwrap();
-    pool.remove(path_str);
-
-    remove_file(path_str)?;
+    forget_database(&state, &file)?;
+    remove_file(&file)?;
     Ok(())
 }
 
@@ -2132,13 +2265,22 @@ pub async fn delete_db_game(
     invalidate_search_index(&state, &file)?;
     let db = &mut get_db_or_create(&state, file.to_str().unwrap(), ConnectionOptions::default())?;
 
-    diesel::delete(games::table.filter(games::id.eq(game_id))).execute(db)?;
-
-    let game_count: i64 = games::table.count().get_result(db)?;
-    update_info_count(db, "GameCount", game_count)?;
-    delete_orphaned_data(db)?;
-
+    db.transaction(|db| delete_games(db, &[game_id]))?;
     Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+/// Deletes several games at once. Returns how many were removed.
+pub async fn delete_db_games(
+    file: PathBuf,
+    game_ids: Vec<i32>,
+    state: tauri::State<'_, AppState>,
+) -> Result<u32, Error> {
+    invalidate_search_index(&state, &file)?;
+    let db = &mut get_db_or_create(&state, file.to_str().unwrap(), ConnectionOptions::default())?;
+    let deleted = db.transaction(|db| delete_games(db, &game_ids))?;
+    Ok(u32::try_from(deleted).unwrap_or(u32::MAX))
 }
 
 #[tauri::command]
@@ -2488,6 +2630,155 @@ mod tests {
 
         db.batch_execute("DROP INDEX games_event_idx;").unwrap();
         assert!(!check_index_exists(db).unwrap());
+    }
+
+    fn pgn_source(name: &str, pgn: &'static str) -> Result<PgnSource, Error> {
+        Ok((Some(name.to_string()), Box::new(pgn.as_bytes())))
+    }
+
+    #[test]
+    fn deleted_games_do_not_return_with_the_next_account_update() {
+        const PGN: &str = r#"[Event "a"]
+[Site "https://lichess.org/1"]
+[Date "2026.12.14"]
+[UTCTime "10:00:00"]
+[White "Me"]
+[Black "First"]
+[Result "1-0"]
+
+1. e4 e5 1-0
+
+[Event "b"]
+[Site "https://lichess.org/2"]
+[Date "2026.12.15"]
+[UTCTime "10:00:00"]
+[White "Me"]
+[Black "Second"]
+[Result "0-1"]
+
+1. d4 d5 0-1
+"#;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.db3");
+        let state = AppState::default();
+        let import = |timestamp| {
+            convert_pgn_sources(
+                [pgn_source("account.pgn", PGN)],
+                &path,
+                timestamp,
+                "Account",
+                "",
+                &state,
+                &mut |_| {},
+            )
+            .unwrap();
+        };
+        let opponents = || -> Vec<String> {
+            let db =
+                &mut get_db_or_create(&state, path.to_str().unwrap(), ConnectionOptions::default())
+                    .unwrap();
+            players::table
+                .filter(players::id.ne(0))
+                .filter(players::name.ne("Me"))
+                .order(players::id)
+                .select(players::name)
+                .load::<Option<String>>(db)
+                .unwrap()
+                .into_iter()
+                .flatten()
+                .collect()
+        };
+        import(None);
+        assert_eq!(opponents(), ["First", "Second"]);
+
+        let last: i32 = {
+            let db =
+                &mut get_db_or_create(&state, path.to_str().unwrap(), ConnectionOptions::default())
+                    .unwrap();
+            let last = games::table
+                .select(games::id)
+                .order(games::id.desc())
+                .first(db)
+                .unwrap();
+            assert_eq!(delete_games(db, &[last]).unwrap(), 1);
+            last
+        };
+        assert!(last > 0);
+        // The app asks for what came after the last game left, which includes the deleted one.
+        let first = game_timestamp(Some("2026.12.14"), Some("10:00:00"));
+        import(first);
+        assert_eq!(opponents(), ["First"]);
+        // Importing a PGN file by hand adds everything in it.
+        import(None);
+        assert!(opponents().contains(&"Second".to_string()));
+    }
+
+    #[test]
+    fn pgn_sources_convert_without_tauri_and_record_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("sample.db3");
+        let state = AppState::default();
+        let mut phases = Vec::new();
+        let summary = convert_pgn_sources(
+            [
+                pgn_source(
+                    "a.pgn",
+                    "[Event \"A\"]\n[Site \"X\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0\n\n",
+                ),
+                pgn_source(
+                    "b.pgn",
+                    "[Event \"B\"]\n[Site \"Y\"]\n[White \"Bob\"]\n[Black \"Cid\"]\n[Result \"1/2-1/2\"]\n\n1. d4 d5 1/2-1/2\n\n",
+                ),
+            ],
+            &db_path,
+            None,
+            "Sample",
+            "Two games",
+            &state,
+            &mut |event| {
+                if let ConvertEvent::Phase(phase) = event {
+                    phases.push(phase);
+                }
+            },
+        )
+        .unwrap();
+
+        assert_eq!(phases, ["importing", "indexing", "finalizing"]);
+        assert_eq!(summary.imported_games, 2);
+        assert_eq!(summary.game_count, 2);
+        // The counts include the "Unknown" row (ID 0) every new database starts with.
+        assert_eq!(summary.player_count, 4);
+        assert_eq!(summary.event_count, 3);
+        assert!(db_path.exists());
+        assert!(!partial_database_path(&db_path).exists());
+
+        let db = &mut SqliteConnection::establish(db_path.to_str().unwrap()).unwrap();
+        let title: Option<String> = info::table
+            .filter(info::name.eq("Title"))
+            .select(info::value)
+            .first(db)
+            .unwrap();
+        assert_eq!(title.as_deref(), Some("Sample"));
+        assert!(check_index_exists(db).unwrap());
+    }
+
+    #[test]
+    fn failed_pgn_source_leaves_no_partial_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("broken.db3");
+        let state = AppState::default();
+        let result = convert_pgn_sources(
+            [Err(Error::InvalidRequest("unreadable".to_string()))],
+            &db_path,
+            None,
+            "Broken",
+            "",
+            &state,
+            &mut |_| {},
+        );
+        assert!(result.is_err());
+        assert!(!db_path.exists());
+        assert!(!partial_database_path(&db_path).exists());
     }
 
     #[test]

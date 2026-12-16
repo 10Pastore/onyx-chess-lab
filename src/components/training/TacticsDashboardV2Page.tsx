@@ -46,6 +46,7 @@ import {
   IconPlayerPlay,
   IconPuzzle,
   IconRepeat,
+  IconRestore,
   IconSettings,
   IconTrash,
   IconUnlink,
@@ -59,6 +60,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PuzzleDatabaseInfo } from "@/bindings";
 import Board from "@/components/boards/Board";
 import { TreeStateProvider } from "@/components/common/TreeStateContext";
+import { confirmDialog } from "@/utils/confirmDialog";
 import TacticsSetStatisticsModal from "@/components/training/TacticsSetStatisticsModal";
 import { activeTabAtom, tabsAtom } from "@/state/atoms";
 import { trainingAreasAtom } from "@/state/trainingAreas";
@@ -89,6 +91,7 @@ import {
   buildTacticsCourseQueue,
   deleteTacticsCourse,
   deleteTacticsSet,
+  resetTacticsSets,
   getTacticsCompletedIndexes,
   getTacticsCourseProgress,
   getTacticsFirstIncompleteIndex,
@@ -457,6 +460,26 @@ export default function TacticsDashboardV2Page() {
     });
   }
 
+  async function resetProgress(name: string, setIds: string[]) {
+    const confirmed = await confirmDialog({
+      title: trainingT("Tactics.Reset.Title", "Start “{{name}}” over?", { name }),
+      message: trainingT(
+        "Tactics.Reset.Desc",
+        "Its attempts, cycles, times and statistics are erased and it starts again from the first exercise. The exercises and your tactics rating stay. This cannot be undone.",
+      ),
+      confirmLabel: trainingT("Tactics.Reset.Set", "Reset progress"),
+      danger: true,
+    });
+    if (!confirmed) return;
+    setAreas((previous) => ({
+      ...previous,
+      tactics: resetTacticsSets(previous.tactics, setIds),
+    }));
+    setFeedback({
+      text: trainingT("Tactics.Reset.Done", "“{{name}}” starts from zero.", { name }),
+    });
+  }
+
   async function selectCourseFolder() {
     const selected = await openDialog({ directory: true, multiple: false });
     if (typeof selected !== "string") return;
@@ -649,6 +672,13 @@ export default function TacticsDashboardV2Page() {
                   </Menu.Target>
                   <Menu.Dropdown>
                     <TrainFailedMenuItem set={set} onOpen={() => setFailedSetId(set.id)} />
+                    <Menu.Item
+                      leftSection={<IconRestore size={14} />}
+                      disabled={progress.attempted === 0 && set.progress.cycles.length === 0}
+                      onClick={() => void resetProgress(set.name, [set.id])}
+                    >
+                      {trainingT("Tactics.Reset.Set", "Reset progress")}
+                    </Menu.Item>
                     <Menu.Divider />
                     {inCourseView && place !== undefined && list && (
                       <>
@@ -919,6 +949,12 @@ export default function TacticsDashboardV2Page() {
                   {trainingT("Tactics.Course.AddSets", "Add sets")}
                 </Button>
                 <CourseMenu
+                  onReset={() =>
+                    void resetProgress(
+                      activeCourse.name,
+                      activeCourse.sets.map((set) => set.id),
+                    )
+                  }
                   onAction={(kind) => {
                     setCourseRename(activeCourse.name);
                     setCourseAction({ kind, name: activeCourse.name });
@@ -1032,6 +1068,12 @@ export default function TacticsDashboardV2Page() {
                                   {progress.completed}/{progress.total}
                                 </Badge>
                                 <CourseMenu
+                                  onReset={() =>
+                                    void resetProgress(
+                                      course.name,
+                                      course.sets.map((set) => set.id),
+                                    )
+                                  }
                                   onAction={(kind) => {
                                     setCourseRename(course.name);
                                     setCourseAction({ kind, name: course.name });
@@ -1493,6 +1535,10 @@ export default function TacticsDashboardV2Page() {
           onClose={() => setStatisticsSetId(null)}
           set={statisticsSet}
           state={areas.tactics}
+          onReset={() => {
+            setStatisticsSetId(null);
+            void resetProgress(statisticsSet.name, [statisticsSet.id]);
+          }}
         />
       )}
 
@@ -1767,7 +1813,13 @@ export default function TacticsDashboardV2Page() {
   );
 }
 
-function CourseMenu({ onAction }: { onAction: (kind: "rename" | "ungroup" | "delete") => void }) {
+function CourseMenu({
+  onAction,
+  onReset,
+}: {
+  onAction: (kind: "rename" | "ungroup" | "delete") => void;
+  onReset: () => void;
+}) {
   const { t: trainingT } = useTrainingTranslation();
   return (
     <Menu position="bottom-end" withinPortal>
@@ -1786,6 +1838,9 @@ function CourseMenu({ onAction }: { onAction: (kind: "rename" | "ungroup" | "del
         </Menu.Item>
         <Menu.Item leftSection={<IconUnlink size={14} />} onClick={() => onAction("ungroup")}>
           {trainingT("Tactics.Course.Ungroup", "Remove folder, keep sets")}
+        </Menu.Item>
+        <Menu.Item leftSection={<IconRestore size={14} />} onClick={onReset}>
+          {trainingT("Tactics.Reset.Course", "Reset progress of its sets")}
         </Menu.Item>
         <Menu.Item
           color="red"

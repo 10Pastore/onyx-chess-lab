@@ -4,6 +4,8 @@ import {
     persistedTrainingAreasSchema,
     repairTacticsCycles,
     createEmptyTrainingAreas,
+    getTacticsSetProgress,
+    resetTacticsSets,
     type TacticsSet,
     type TacticsState,
 } from "./trainingAreas";
@@ -243,5 +245,27 @@ describe("repairTacticsCycles", () => {
         });
         expect(parsed.tactics.sets[set.id].progress.activeCycle).toBeNull();
         expect(parsed.tactics.sets[set.id].progress.cycles).toHaveLength(1);
+    });
+});
+
+describe("starting a tactics set over", () => {
+    it("forgets its attempts and cycles and leaves the other sets alone", () => {
+        const state = tacticsState();
+        const other = { ...set, id: "set-2" };
+        state.sets[other.id] = other;
+        state.attempts.push({ ...state.attempts[0], id: "b1", setId: other.id });
+
+        const next = resetTacticsSets(state, [set.id, "missing"]);
+        expect(getTacticsSetProgress(next, set.id)).toMatchObject({ attempted: 0, completed: 0 });
+        expect(next.sets[set.id].progress).toEqual({
+            nextExerciseIndex: 0,
+            autoAdvance: set.progress.autoAdvance,
+            activeCycle: null,
+            cycles: [],
+        });
+        expect(next.sets[set.id].exerciseIds).toEqual(set.exerciseIds);
+        expect(next.sets[other.id]).toBe(other);
+        expect(next.attempts.map((attempt) => attempt.id)).toEqual(["b1"]);
+        expect(resetTacticsSets(state, ["missing"])).toBe(state);
     });
 });

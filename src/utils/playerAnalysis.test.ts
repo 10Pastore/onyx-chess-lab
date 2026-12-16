@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MoveAnalysis, NormalizedGame } from "@/bindings";
 import {
     aggregateEngineAnalysis,
+    withoutEngineGames,
     analyzePlayerGames,
     buildEngineGameMetrics,
     criticalPositionForPerspective,
@@ -378,6 +379,22 @@ describe("player engine analysis", () => {
         expect(aggregate.conversionRate).toBe(0);
         expect(aggregate.clockCoverage?.level).toBe("insufficient");
         expect(aggregate.timeManagement).toBeUndefined();
+
+        // A deleted game takes its statistics with it.
+        const two = aggregateEngineAnalysis({
+            engine: aggregate.engine,
+            requestedGames: 2,
+            skippedGames: 0,
+            games: [metrics, { ...metrics, key: "deleted" }],
+        });
+        expect(withoutEngineGames(two, new Set(["deleted"]))).toMatchObject({
+            requestedGames: 1,
+            analyzedGames: 1,
+            moves: aggregate.moves,
+            blunders: aggregate.blunders,
+        });
+        expect(withoutEngineGames(two, new Set(["other"]))).toBe(two);
+        expect(withoutEngineGames(aggregate, new Set([metrics.key]))).toBeNull();
 
         const covered = aggregateEngineAnalysis({
             engine: aggregate.engine,

@@ -12,6 +12,12 @@ export const playerGamesCache = new Map<string, PlayerAnalysisGame[]>();
 const playerGamesLoads = new Map<string, Promise<PlayerAnalysisGame[]>>();
 const sourceGamesCache = new Map<string, PlayerAnalysisGame[]>();
 
+/** After a database is replaced: what was read from the previous version no longer holds. */
+export function clearPlayerGamesCaches() {
+    playerGamesCache.clear();
+    sourceGamesCache.clear();
+}
+
 export function cachePlayerGames(profileId: string, games: PlayerAnalysisGame[]) {
     playerGamesCache.delete(profileId);
     playerGamesCache.set(profileId, games);

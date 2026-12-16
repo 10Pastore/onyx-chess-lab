@@ -92,6 +92,41 @@ describe("board shell tab reuse", () => {
         }
     });
 
+    it("shows an imported game on an empty board that is already open", async () => {
+        // The board on screen, with a write of its own still pending.
+        const mounted = createTreeStore("open-board");
+        mounted.getState().goToStart();
+        const lex = vi.spyOn(commands, "lexPgn").mockResolvedValue({
+            status: "ok",
+            data: [
+                { type: "Header", value: { tag: "White", value: "hunlovas" } },
+                { type: "San", value: "d4" },
+                { type: "Outcome", value: "1-0" },
+            ],
+        });
+        try {
+            let tabs: Tab[] = [analysisTab("open-board")];
+            const id = await createTab({
+                tab: { name: "hunlovas - Med_Riad", type: "analysis" },
+                pgn: "1. d4 1-0",
+                reuseTabId: "open-board",
+                setTabs: (update) => {
+                    tabs = typeof update === "function" ? update(tabs) : update;
+                },
+                setActiveTab: () => {},
+            });
+            expect(id).toBe("open-board");
+            expect(tabs).toHaveLength(1);
+            // BoardsPage mounts the board again when the revision changes.
+            expect(tabs[0].revision).toBe(1);
+            const shown = createTreeStore("open-board").getState();
+            expect(shown.root.children[0].san).toBe("d4");
+            expect(shown.headers).toMatchObject({ white: "hunlovas", result: "1-0" });
+        } finally {
+            lex.mockRestore();
+        }
+    });
+
     it("only treats analysis tabs without stored state or an origin as empty", () => {
         const tab = analysisTab();
         expect(isEmptyAnalysisTab(tab)).toBe(true);

@@ -1,6 +1,7 @@
 import {
   Alert,
   Badge,
+  Button,
   Card,
   Divider,
   Group,
@@ -13,7 +14,7 @@ import {
   Title,
 } from "@mantine/core";
 import { Modal } from "@/components/common/Modal";
-import { IconChartBar, IconClock, IconTargetArrow } from "@tabler/icons-react";
+import { IconChartBar, IconClock, IconRestore, IconTargetArrow } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation as useTrainingTranslation } from "react-i18next";
 import {
@@ -28,6 +29,8 @@ type Props = {
   onClose: () => void;
   set: TacticsSet;
   state: TacticsState;
+  /** Asks before starting the set over. */
+  onReset: () => void;
 };
 
 function formatDuration(milliseconds: number | null): string {
@@ -73,7 +76,7 @@ function cycleAccuracyDetail(stats: TacticsCycleStatistics) {
   return `${stats.completedCount.toLocaleString()} / ${stats.evaluated.toLocaleString()}`;
 }
 
-export default function TacticsSetStatisticsModal({ opened, onClose, set, state }: Props) {
+export default function TacticsSetStatisticsModal({ opened, onClose, set, state, onReset }: Props) {
   const { t } = useTrainingTranslation();
   const statistics = useMemo(() => getTacticsSetStatistics(state, set.id), [set.id, state]);
 
@@ -382,6 +385,17 @@ export default function TacticsSetStatisticsModal({ opened, onClose, set, state 
             "Accuracy uses only correct and incorrect attempts. Unsupported attempts are listed separately. Total and average time use every recorded attempt; cycle time is shown from the saved cycle state.",
           )}
         </Alert>
+        <Group justify="flex-end">
+          <Button
+            variant="light"
+            color="red"
+            leftSection={<IconRestore size={16} />}
+            disabled={statistics.overall.attempts === 0 && set.progress.cycles.length === 0}
+            onClick={onReset}
+          >
+            {t("Tactics.Reset.Set", "Reset progress")}
+          </Button>
+        </Group>
       </Stack>
     </Modal>
   );

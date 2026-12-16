@@ -37,6 +37,15 @@ export function flushPendingSessionWrites() {
     flush();
 }
 
+/**
+ * Replaces a stored value from outside its store. A write still pending for it is dropped, or it
+ * would win over the new value.
+ */
+export function replaceSessionStorageValue<S>(name: string, state: S) {
+    pendingWrites.delete(name);
+    sessionStorage.setItem(name, JSON.stringify({ version: 0, state }));
+}
+
 function scheduleFlush(delay: number) {
     if (flushTimeout) {
         clearTimeout(flushTimeout);
