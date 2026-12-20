@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import type { TimeControlField } from "@/utils/clock";
 import type { GuidedLevel } from "@/utils/guidedPlay";
 import { getHumanBotProfile, isMaiaEngine } from "@/utils/humanBots";
-import { BotSummaryCard, useCatalogRepertoireLabel } from "./BotPicker";
+import { BotSummaryCard, useRepertoireLabel } from "./BotPicker";
 import { EnginesSelect } from "./EnginesSelect";
 import type { OpponentSettings } from "./OpponentForm";
 import { useRhythmLabel } from "./RatedGameSelector";
@@ -218,7 +218,7 @@ export default function BotGameSetup({
   onManualSetup: () => void;
 }) {
   const { t } = useTranslation();
-  const repertoireLabel = useCatalogRepertoireLabel();
+  const repertoireLabel = useRepertoireLabel();
   const [advancedOpened, setAdvancedOpened] = useState(false);
   const profile = getHumanBotProfile(bot.profileId);
   const maia = bot.engine && isMaiaEngine(bot.engine) ? bot.engine : null;

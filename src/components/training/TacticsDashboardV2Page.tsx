@@ -423,6 +423,9 @@ export default function TacticsDashboardV2Page() {
     setDraftConfig(set.config);
   }
 
+  const editingFromPgn =
+    editingSetId !== null && areas.tactics.sets[editingSetId]?.source?.kind === "pgnFile";
+
   function saveSettings() {
     if (!editingSetId || !draftName.trim()) return;
     const recommendedRating = ratingRange(draftRatingMin, draftRatingMax);
@@ -1347,7 +1350,7 @@ export default function TacticsDashboardV2Page() {
                 ))}
               </Stack>
             </ScrollArea>
-            <TacticsConfigFields config={draftConfig} onChange={setDraftConfig} />
+            <TacticsConfigFields config={draftConfig} onChange={setDraftConfig} fromPgn />
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setInspection(null)}>
                 {" "}
@@ -1422,7 +1425,9 @@ export default function TacticsDashboardV2Page() {
       <TacticsCourseImport
         scan={courseScan}
         existingCourses={courseNames}
-        configFields={<TacticsConfigFields config={draftConfig} onChange={setDraftConfig} />}
+        configFields={
+          <TacticsConfigFields config={draftConfig} onChange={setDraftConfig} fromPgn />
+        }
         onClose={() => setCourseScan(null)}
         onImport={importCourse}
       />
@@ -1587,7 +1592,11 @@ export default function TacticsDashboardV2Page() {
               onChange={setDraftRatingMax}
             />
           </SimpleGrid>
-          <TacticsConfigFields config={draftConfig} onChange={setDraftConfig} />
+          <TacticsConfigFields
+            config={draftConfig}
+            onChange={setDraftConfig}
+            fromPgn={editingFromPgn}
+          />
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setEditingSetId(null)}>
               {" "}
@@ -1907,18 +1916,30 @@ function TacticsReviewBoard({ fen }: { fen: string }) {
 function TacticsConfigFields({
   config,
   onChange,
+  fromPgn,
 }: {
   config: TacticsSet["config"];
   onChange: (config: TacticsSet["config"]) => void;
+  /** Only the records of a PGN file have the comments that tell who moves first. */
+  fromPgn: boolean;
 }) {
   const { t: trainingT } = useTrainingTranslation();
+  const detecting = fromPgn && config.detectStartingActor === true;
 
   return (
     <Stack>
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <Select
           label={trainingT("Training.Copy.Firstmove.5f131f9a", "First move")}
-          value={config.startingActor}
+          value={detecting ? "auto" : config.startingActor}
+          inputWrapperOrder={["label", "input", "description"]}
+          description={
+            detecting &&
+            trainingT(
+              "Tactics.FirstMove.AutomaticDesc",
+              "Looks in each puzzle for the question in the PGN comments, or the move marked with “!”. Without either, the student moves first.",
+            )
+          }
           data={[
             {
               value: "student",
@@ -1928,10 +1949,26 @@ function TacticsConfigFields({
               value: "opponent",
               label: trainingT("Training.Copy.Theopponent.16ea601a", "The opponent"),
             },
+            ...(fromPgn
+              ? [
+                  {
+                    value: "auto",
+                    label: trainingT("Training.Copy.Automatic.e51e19df", "Automatic"),
+                  },
+                ]
+              : []),
           ]}
           onChange={(value) =>
             value &&
-            onChange({ ...config, startingActor: value as TacticsSet["config"]["startingActor"] })
+            onChange(
+              value === "auto"
+                ? { ...config, startingActor: "student", detectStartingActor: true }
+                : {
+                    ...config,
+                    startingActor: value as TacticsSet["config"]["startingActor"],
+                    detectStartingActor: undefined,
+                  },
+            )
           }
         />
         <Select

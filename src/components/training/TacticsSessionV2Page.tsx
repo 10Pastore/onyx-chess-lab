@@ -318,9 +318,9 @@ export default function TacticsSessionV2Page() {
   useEffect(() => {
     setBlindView(null);
     if (!exercise || !set) return;
-    if (set.config.startingActor === "opponent" || !playerAnalysisSource) {
+    if (exercise.startingActor === "opponent" || !playerAnalysisSource) {
       setBlindView(
-        blindForExercise(exercise.fen, set.config.startingActor, exercise.solutionLines[0]?.[0]),
+        blindForExercise(exercise.fen, exercise.startingActor, exercise.solutionLines[0]?.[0]),
       );
       return;
     }
@@ -441,7 +441,7 @@ export default function TacticsSessionV2Page() {
             id: `set:${setId}:${exercise.id}`,
             fen: exercise.fen,
             solution,
-            opponentFirst: set.config.startingActor === "opponent",
+            opponentFirst: exercise.startingActor === "opponent",
             label: `${setName} · ${title}`,
             rating: null,
             themes: areas.tactics.exercises[exercise.id]?.tags ?? [],
@@ -783,7 +783,7 @@ export default function TacticsSessionV2Page() {
   const sideToMove = exercise?.fen.split(" ")[1] === "b" ? "black" : "white";
   // With "opponent first" the record starts with the other side's move.
   const studentSide =
-    set.config.startingActor === "student"
+    (exercise?.startingActor ?? set.config.startingActor) === "student"
       ? sideToMove
       : sideToMove === "white"
         ? "black"
@@ -922,7 +922,7 @@ export default function TacticsSessionV2Page() {
             <GuidedTacticsBoard
               key={`${exercise.id}-${activeIndex}-${boardAttempt}-${activeVisualization.kind}`}
               exercise={exercise}
-              startingActor={set.config.startingActor}
+              startingActor={exercise.startingActor}
               visualization={activeVisualization}
               disabled={result !== null || retrying}
               variationSeed={

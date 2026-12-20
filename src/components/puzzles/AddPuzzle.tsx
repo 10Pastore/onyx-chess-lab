@@ -5,6 +5,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import useSWRImmutable from "swr/immutable";
 import type { PuzzleDatabaseInfo } from "@/bindings";
+import { useCatalogDescription } from "@/hooks/useCatalogDescription";
 import { useDatabaseDownload } from "@/hooks/useDatabaseDownload";
 import { catalogFilename, type PuzzleCatalogEntry, puzzleCatalogStatus } from "@/utils/catalog";
 import { getDefaultPuzzleDatabases } from "@/utils/db";
@@ -67,6 +68,7 @@ function PuzzleDbCard({
   status: ReturnType<typeof puzzleCatalogStatus>;
 }) {
   const { t } = useTranslation();
+  const describe = useCatalogDescription();
   const progressId = `puzzle_db_${databaseId}`;
   const { attempt, download, inProgress, setInProgress } = useDatabaseDownload(progressId);
 
@@ -88,7 +90,7 @@ function PuzzleDbCard({
           </Text>
 
           <Text size="xs" c="dimmed">
-            {puzzleDb.description}
+            {describe.ofEntry(puzzleDb)}
           </Text>
           <DatabaseOrigin database={puzzleDb} />
           <Divider mt="xs" />

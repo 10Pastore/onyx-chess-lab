@@ -325,7 +325,7 @@ export default function CourseMixSession({
               <GuidedTacticsBoard
                 key={`${item?.setId}-${exercise.id}-${position}`}
                 exercise={exercise}
-                startingActor={set.config.startingActor}
+                startingActor={exercise.startingActor}
                 visualization={{ kind: "normal" }}
                 disabled={outcome !== null}
                 variationSeed={position}

@@ -28,6 +28,8 @@ export type TacticsLoadedExercise = {
     recordIndex: number;
     title: string;
     fen: string;
+    /** Who makes the first move of this exercise, already detected if the set asks for it. */
+    startingActor: TacticsStartingActor;
     solutionLines: string[][];
     hasVariations: boolean;
     sourcePgn: string;
@@ -86,6 +88,41 @@ export function solutionLinesWith(
         if (move === uci) return true;
         return fen !== null && (canonicalUci(fen, move) ?? move) === played;
     });
+}
+
+/** What parsing a record needs from the configuration of its set. */
+type TacticsParseConfig = Pick<
+    TacticsSet["config"],
+    "startingActor" | "detectStartingActor" | "variationPolicy"
+>;
+
+/** Whether a comment asks something, leaving out the marks of moves ("14. dxc4?", "Nxd4??"). */
+function asksQuestion(text: string): boolean {
+    if (/[¿？؟]/.test(text)) return true;
+    const rest = text
+        .replace(/\d+\.+\s*[KQRBNOa-h]\S*/g, " ")
+        .replace(/\S*(?:\?\?|\?!|!\?)/g, " ")
+        .trim();
+    // "Should White play Rxd7?" ends with the question; "Rxd7? loses" marks the move.
+    return /\?$/.test(rest) || /\?/.test(rest.replace(/(?:[KQRBN]|[a-h]x)\S*\?/g, " "));
+}
+
+const isBestMove = (node: TreeNode) =>
+    node.annotations.some((mark) => mark === "!" || mark === "!!" || mark === "□");
+
+/**
+ * Who makes the first move of a record. Courses put the question before the student's move: before
+ * the first move of the record, or after it when that move is the opponent's. Without a question,
+ * the first of the two moves marked as good is the student's. Returns `null` without a clue.
+ */
+export function detectTacticsStartingActor(root: TreeNode): TacticsStartingActor | null {
+    const first = root.children[0];
+    const reply = first?.children[0];
+    if (!first || !reply) return null;
+    const introduction = commentText(root.comment);
+    if (asksQuestion(introduction) || isBestMove(first)) return "student";
+    if (asksQuestion(commentText(first.comment))) return "opponent";
+    return !introduction && first.annotations.length === 0 && isBestMove(reply) ? "opponent" : null;
 }
 
 function isStudentTurn(ply: number, startingActor: TacticsStartingActor): boolean {
@@ -184,7 +221,7 @@ export function visibleTacticsComments(
 export async function parseTacticsPgnRecord(
     raw: string,
     recordIndex: number,
-    config: Pick<TacticsSet["config"], "startingActor" | "variationPolicy">,
+    config: TacticsParseConfig,
 ): Promise<TacticsLoadedExercise> {
     const tree = await parsePGN(raw);
     const [position] = positionFromFen(tree.headers.fen);
@@ -192,15 +229,19 @@ export async function parseTacticsPgnRecord(
         throw new Error(i18n.t("Errors.RecordInvalidFen", "The record FEN position is not valid."));
     }
 
+    const startingActor =
+        (config.detectStartingActor && detectTacticsStartingActor(tree.root)) ||
+        config.startingActor;
     return {
         id: `record-${recordIndex}`,
         recordIndex,
         title: tree.headers.event || `${tree.headers.white} - ${tree.headers.black}`,
         fen: tree.headers.fen,
+        startingActor,
         solutionLines: extractTacticsSolutionLines(
             tree.root,
             config.variationPolicy,
-            config.startingActor,
+            startingActor,
         ),
         hasVariations: treeHasVariations(tree.root),
         sourcePgn: raw,
@@ -349,7 +390,7 @@ export function pgnRecordIndex(exerciseIndex: number, skipped: readonly number[]
 
 export async function inspectTacticsPgn(
     path: string,
-    config: Pick<TacticsSet["config"], "startingActor" | "variationPolicy">,
+    config: TacticsParseConfig,
     sampleSize = 12,
 ): Promise<TacticsPgnInspection> {
     const totalRecords = unwrap(await commands.countPgnGames(path));
@@ -411,7 +452,7 @@ export async function loadTacticsFileExercise(
 
 export async function loadEmbeddedTacticsExercise(
     exercise: TacticsExercise,
-    config: Pick<TacticsSet["config"], "startingActor" | "variationPolicy">,
+    config: TacticsParseConfig,
     recordIndex: number,
 ): Promise<TacticsLoadedExercise> {
     if (exercise.source.study && exercise.source.pgn) {
@@ -423,6 +464,7 @@ export async function loadEmbeddedTacticsExercise(
         recordIndex,
         title: exercise.title,
         fen: exercise.fen,
+        startingActor: config.startingActor,
         solutionLines: exercise.solutionMoves.length > 0 ? [exercise.solutionMoves] : [],
         hasVariations: false,
         sourcePgn: exercise.source.pgn ?? "",

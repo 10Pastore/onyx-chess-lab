@@ -7,6 +7,7 @@ import {
     getHumanBotProfile,
     HUMAN_BOT_PROFILES,
     humanBotStyleWeights,
+    originalBotOpenings,
 } from "./humanBots";
 
 describe("human bot play styles", () => {
@@ -50,5 +51,29 @@ describe("leaving the repertoire", () => {
         }
         expect(buildHumanBotOpeningRepertoire(getHumanBotProfile("sofia")).exitPercent).toBe(0);
         expect(generatedHumanBotProfile(7, 850).repertoire.exitPercent).toBe(35);
+    });
+});
+
+describe("openings of the original bots", () => {
+    it("names them White first, without repeats", () => {
+        expect(originalBotOpenings(getHumanBotProfile("nico"))).toEqual(["italian", "sicilian"]);
+        expect(originalBotOpenings(getHumanBotProfile("vera"))).toEqual([
+            "queens-gambit",
+            "london",
+            "slav",
+        ]);
+        expect(originalBotOpenings(getHumanBotProfile("sofia"))).toEqual(["scandinavian"]);
+        expect(originalBotOpenings(getHumanBotProfile("marcos"))).toEqual([]);
+    });
+
+    it("gives every original bot with a repertoire its openings, and none to the catalogue", () => {
+        for (const profile of HUMAN_BOT_PROFILES) {
+            const openings = originalBotOpenings(profile);
+            if (profile.catalog || profile.repertoire.mode === "none") {
+                expect(openings).toEqual([]);
+            } else {
+                expect(openings.length).toBeGreaterThan(0);
+            }
+        }
     });
 });

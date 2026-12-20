@@ -159,6 +159,12 @@ const tacticsSetSchema = z.object({
         acceptanceThresholdCp: z.number().nonnegative(),
         mode: z.enum(["guided", "woodpecker"]),
         startingActor: tacticsStartingActorSchema,
+        /**
+         * Sets linked to a PGN file: tell who moves first in each record, with `startingActor` for
+         * those without a clue. Apart from `startingActor` because versions that do not know this
+         * field ignore it, while an unknown value there would invalidate all the training data.
+         */
+        detectStartingActor: z.boolean().optional(),
         variationPolicy: tacticsVariationPolicySchema,
         validationMode: tacticsValidationModeSchema,
         /** Per-exercise timer in sessions; missing means on, like the puzzle trainer. */

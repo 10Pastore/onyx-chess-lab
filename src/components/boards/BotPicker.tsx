@@ -35,6 +35,8 @@ import {
   type HumanBotProfile,
   humanBotOpeningStyle,
   humanBotPlayStyle,
+  type OriginalBotOpeningId,
+  originalBotOpenings,
 } from "@/utils/humanBots";
 import { initials } from "@/components/players/common";
 import { useRhythmLabel } from "./RatedGameSelector";
@@ -130,7 +132,40 @@ export function usePersonalityLabels() {
   };
   const family = (id: BotOpeningFamilyId) =>
     t(`HumanBots.Family.${id}`, BOT_OPENING_FAMILIES[id].name);
-  return { play, opening, family };
+  const original: Record<OriginalBotOpeningId, string> = {
+    italian: t("HumanBots.Line.italian", "Italian Game"),
+    "ruy-lopez": t("HumanBots.Line.ruy-lopez", "Ruy Lopez"),
+    scotch: t("HumanBots.Line.scotch", "Scotch Game"),
+    sicilian: t("HumanBots.Line.sicilian", "Sicilian Defense"),
+    scandinavian: t("HumanBots.Line.scandinavian", "Scandinavian"),
+    "caro-kann": t("HumanBots.Line.caro-kann", "Caro-Kann"),
+    french: t("HumanBots.Line.french", "French Defense"),
+    "queens-gambit": t("HumanBots.Line.queens-gambit", "Queen's Gambit"),
+    slav: t("HumanBots.Line.slav", "Slav Defense"),
+    london: t("HumanBots.Line.london", "London System"),
+    "nimzo-indian": t("HumanBots.Line.nimzo-indian", "Nimzo-Indian"),
+    "queens-indian": t("HumanBots.Line.queens-indian", "Queen's Indian"),
+    "kings-indian": t("HumanBots.Line.kings-indian", "King's Indian"),
+    pirc: t("HumanBots.Line.pirc", "Pirc Defense"),
+    modern: t("HumanBots.Line.modern", "Modern Defense"),
+    "kings-indian-attack": t("HumanBots.Line.kings-indian-attack", "King's Indian Attack"),
+    grunfeld: t("HumanBots.Line.grunfeld", "Grünfeld Defense"),
+    english: t("HumanBots.Line.english", "English Opening"),
+    reti: t("HumanBots.Line.reti", "Réti Opening"),
+  };
+  /** The openings of any bot: its families, or the lines of an original bot. */
+  const repertoire = (profile: HumanBotProfile): string => {
+    if (profile.catalog) return familiesOf(profile).map(family).join(" · ");
+    if (profile.repertoire.mode === "none")
+      return t("HumanBots.Repertoire.Empty", "No opening repertoire");
+    const names = originalBotOpenings(profile)
+      .map((id) => original[id])
+      .join(" · ");
+    return profile.repertoire.mode === "forcedLine"
+      ? t("HumanBots.Repertoire.Fixed", "{{openings}} (fixed line)", { openings: names })
+      : names;
+  };
+  return { play, opening, family, repertoire };
 }
 
 /** Opening families of a catalog bot, White first. */
@@ -296,7 +331,7 @@ export function BotExplorerModal({
       if (!query) return true;
       return (
         profile.name.toLowerCase().includes(query) ||
-        families.some((id) => labels.family(id).toLowerCase().includes(query))
+        labels.repertoire(profile).toLowerCase().includes(query)
       );
     });
   }, [family, labels, openings, plays, range, search]);
@@ -429,11 +464,9 @@ export function BotExplorerModal({
                         </Stack>
                       </Group>
                       <BotBadges profile={profile} />
-                      {familiesOf(profile).length > 0 && (
-                        <Text size="xs" c="dimmed" lineClamp={2}>
-                          {familiesOf(profile).map(labels.family).join(" · ")}
-                        </Text>
-                      )}
+                      <Text size="xs" c="dimmed" lineClamp={2}>
+                        {labels.repertoire(profile)}
+                      </Text>
                     </Stack>
                   </Paper>
                 </UnstyledButton>
@@ -446,8 +479,7 @@ export function BotExplorerModal({
   );
 }
 
-/** The repertoire of a catalog bot as its families, White first. */
-export function useCatalogRepertoireLabel() {
-  const labels = usePersonalityLabels();
-  return (profile: HumanBotProfile) => familiesOf(profile).map(labels.family).join(" · ");
+/** The openings of any bot, White first. */
+export function useRepertoireLabel() {
+  return usePersonalityLabels().repertoire;
 }

@@ -33,6 +33,7 @@ import {
   isPlayerAnalysisRunning,
   savedDatabaseLinks,
 } from "@/state/databaseLinks";
+import { useCatalogDescription } from "@/hooks/useCatalogDescription";
 import { useDatabaseDownload } from "@/hooks/useDatabaseDownload";
 import { catalogFilename, catalogStatus, type DatabaseCatalogEntry } from "@/utils/catalog";
 import { getDatabases, useDefaultDatabases } from "@/utils/db";
@@ -289,6 +290,7 @@ function DatabaseCard({
   const { t } = useTranslation();
   const [databaseDir] = useAtom(storedDatabasesDirAtom);
 
+  const describe = useCatalogDescription();
   const progressId = `db_${databaseId}`;
   const { attempt, download, inProgress, setInProgress } = useDatabaseDownload(progressId);
   const [confirmingUpdate, setConfirmingUpdate] = useState(false);
@@ -341,7 +343,7 @@ function DatabaseCard({
           </Text>
 
           <Text size="xs" c="dimmed">
-            {database.description}
+            {describe.ofEntry(database)}
           </Text>
           <DatabaseOrigin database={database} />
           <Divider mt="xs" />

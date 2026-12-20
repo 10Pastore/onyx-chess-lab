@@ -21,11 +21,14 @@ import {
   ThemeIcon,
   Title,
   Tooltip,
+  UnstyledButton,
 } from "@mantine/core";
 import { useDebouncedValue, useToggle } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import {
   IconArrowRight,
+  IconChevronDown,
+  IconChevronRight,
   IconDatabase,
   IconFileExport,
   IconFileImport,
@@ -38,6 +41,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { basename } from "@tauri-apps/api/path";
 import { open as openDialog, save } from "@tauri-apps/plugin-dialog";
 import { useAtom } from "jotai";
+import { atomWithStorage } from "jotai/utils";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import useSWR from "swr";
@@ -49,8 +53,10 @@ import {
   storedDatabasesDirAtom,
 } from "@/state/atoms";
 import { useActiveDatabaseViewStore } from "@/state/store/database";
+import { useCatalogDescription } from "@/hooks/useCatalogDescription";
 import { getDatabases, type SuccessDatabaseInfo } from "@/utils/db";
 import { formatBytes, formatNumber } from "@/utils/format";
+import { isPlayerDatabase } from "@/utils/players/playerDatabases";
 import { unwrap } from "@/utils/unwrap";
 import ConfirmModal from "../common/ConfirmModal";
 import GenericCard from "../common/GenericCard";
@@ -60,8 +66,12 @@ import DatabaseQualityReport from "./DatabaseQualityReport";
 import { PlayerSearchInput } from "./PlayerSearchInput";
 import SectionHelp from "@/components/common/SectionHelp";
 
+/** Whether the player databases are shown; `null` until the user opens or closes them. */
+const playerDatabasesOpenAtom = atomWithStorage<boolean | null>("databases-players-open", null);
+
 export default function DatabasesPage() {
   const { t } = useTranslation();
+  const describe = useCatalogDescription();
 
   const { data: databases, isLoading, mutate } = useSWR("databases", () => getDatabases());
 
@@ -96,12 +106,19 @@ export default function DatabasesPage() {
         item.file,
         item.type === "success" ? item.title : item.error,
         item.type === "success" ? item.description : "",
+        item.type === "success" ? describe.ofInstalled(item.description) : "",
       ];
 
       return values.some((value) => value.toLowerCase().includes(normalizedSearch));
     });
-  }, [visibleDatabases, search]);
+  }, [visibleDatabases, search, describe]);
   const hasSearch = search.trim().length > 0;
+  // The games of each player have their own section, so they do not bury the other databases.
+  const generalDatabases = filteredDatabases.filter((item) => !isPlayerDatabase(item));
+  const playerDatabases = filteredDatabases.filter(isPlayerDatabase);
+  const [playersOpenChoice, setPlayersOpenChoice] = useAtom(playerDatabasesOpenAtom);
+  // A search shows all its results. Without a choice, the section opens if there is nothing else.
+  const playersOpen = hasSearch || (playersOpenChoice ?? generalDatabases.length === 0);
   const [databaseDir] = useAtom(storedDatabasesDirAtom);
   // const [, setStorageSelected] = useAtom(selectedDatabaseAtom);
   const setActiveDatabase = useActiveDatabaseViewStore((store) => store.setDatabase);
@@ -179,6 +196,76 @@ export default function DatabasesPage() {
     }
   }
 
+  const renderDatabase = (item: DatabaseInfo) => (
+    <GenericCard
+      id={item.file}
+      key={item.filename}
+      isSelected={selectedDatabase?.filename === item.filename}
+      setSelected={setSelected}
+      error={item.type === "error" ? item.error : ""}
+      onDoubleClick={() => {
+        if (item.type === "error") return;
+        navigate({
+          to: "/databases/$databaseId",
+          params: {
+            databaseId: item.title,
+          },
+        });
+        setActiveDatabase(item);
+        //setStorageSelected(item);
+      }}
+      Header={
+        <Group wrap="nowrap" justify="space-between">
+          <Group wrap="nowrap" miw={0}>
+            <IconDatabase size="1.5rem" />
+            <Box miw={0}>
+              <Group gap={6} wrap="nowrap">
+                <Text fw={500} fz="sm" truncate>
+                  {item.type === "success" ? item.title : item.error}
+                </Text>
+                {referenceDatabase === item.file && (
+                  <Badge size="xs" variant="light" style={{ flexShrink: 0 }}>
+                    {t("Databases.Reference.Badge", "Reference")}
+                  </Badge>
+                )}
+              </Group>
+              <Text size="xs" c="dimmed" style={{ wordWrap: "break-word" }}>
+                {item.type === "error" ? item.file : describe.ofInstalled(item.description)}
+              </Text>
+            </Box>
+          </Group>
+          <Tooltip
+            label={
+              referenceDatabase === item.file
+                ? t("Databases.Reference.Unset", "Stop using it on the board")
+                : t("Databases.Reference.Set", "Use it on the board")
+            }
+          >
+            <div>
+              <Rating
+                value={referenceDatabase === item.file ? 1 : 0}
+                count={1}
+                onChange={() => {
+                  changeReferenceDatabase(item.file);
+                }}
+              />
+            </div>
+          </Tooltip>
+        </Group>
+      }
+      stats={[
+        {
+          label: t("Databases.Card.Games"),
+          value: item.type === "success" ? formatNumber(item.game_count) : "???",
+        },
+        {
+          label: t("Databases.Card.Storage"),
+          value: item.type === "success" ? formatBytes(item.storage_size ?? 0) : "???",
+        },
+      ]}
+    />
+  );
+
   return (
     <Stack h="100%">
       <ConfirmModal
@@ -231,7 +318,7 @@ export default function DatabasesPage() {
             // Its last steps are in the panel of a database: pick the first one if none is.
             onBeforeTour={
               selectedDatabase === null && filteredDatabases.length > 0
-                ? () => setSelected(filteredDatabases[0].file)
+                ? () => setSelected((generalDatabases[0] ?? playerDatabases[0]).file)
                 : undefined
             }
           />
@@ -305,78 +392,50 @@ export default function DatabasesPage() {
                     <Skeleton h="8rem" />
                   </>
                 )}
-                {!isLoading &&
-                  filteredDatabases?.map((item) => (
-                    <GenericCard
-                      id={item.file}
-                      key={item.filename}
-                      isSelected={selectedDatabase?.filename === item.filename}
-                      setSelected={setSelected}
-                      error={item.type === "error" ? item.error : ""}
-                      onDoubleClick={() => {
-                        if (item.type === "error") return;
-                        navigate({
-                          to: "/databases/$databaseId",
-                          params: {
-                            databaseId: item.title,
-                          },
-                        });
-                        setActiveDatabase(item);
-                        //setStorageSelected(item);
-                      }}
-                      Header={
-                        <Group wrap="nowrap" justify="space-between">
-                          <Group wrap="nowrap" miw={0}>
-                            <IconDatabase size="1.5rem" />
-                            <Box miw={0}>
-                              <Group gap={6} wrap="nowrap">
-                                <Text fw={500} fz="sm" truncate>
-                                  {item.type === "success" ? item.title : item.error}
-                                </Text>
-                                {referenceDatabase === item.file && (
-                                  <Badge size="xs" variant="light" style={{ flexShrink: 0 }}>
-                                    {t("Databases.Reference.Badge", "Reference")}
-                                  </Badge>
-                                )}
-                              </Group>
-                              <Text size="xs" c="dimmed" style={{ wordWrap: "break-word" }}>
-                                {item.type === "error" ? item.file : item.description}
-                              </Text>
-                            </Box>
-                          </Group>
-                          <Tooltip
-                            label={
-                              referenceDatabase === item.file
-                                ? t("Databases.Reference.Unset", "Stop using it on the board")
-                                : t("Databases.Reference.Set", "Use it on the board")
-                            }
-                          >
-                            <div>
-                              <Rating
-                                value={referenceDatabase === item.file ? 1 : 0}
-                                count={1}
-                                onChange={() => {
-                                  changeReferenceDatabase(item.file);
-                                }}
-                              />
-                            </div>
-                          </Tooltip>
-                        </Group>
-                      }
-                      stats={[
-                        {
-                          label: t("Databases.Card.Games"),
-                          value: item.type === "success" ? formatNumber(item.game_count) : "???",
-                        },
-                        {
-                          label: t("Databases.Card.Storage"),
-                          value:
-                            item.type === "success" ? formatBytes(item.storage_size ?? 0) : "???",
-                        },
-                      ]}
-                    />
-                  ))}
+                {!isLoading && generalDatabases.map(renderDatabase)}
               </SimpleGrid>
+              {!isLoading && playerDatabases.length > 0 && (
+                <>
+                  <UnstyledButton
+                    w="100%"
+                    px="sm"
+                    py="xs"
+                    aria-expanded={playersOpen}
+                    disabled={hasSearch}
+                    onClick={() => setPlayersOpenChoice(!playersOpen)}
+                  >
+                    <Group gap="xs" wrap="nowrap">
+                      {playersOpen ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+                      <Box miw={0}>
+                        <Group gap={6} wrap="nowrap">
+                          <Text size="sm" fw={600}>
+                            {t("Databases.Players.Title", "Player databases")}
+                          </Text>
+                          <Badge size="sm" variant="light" color="gray">
+                            {playerDatabases.length}
+                          </Badge>
+                        </Group>
+                        <Text size="xs" c="dimmed">
+                          {t(
+                            "Databases.Players.Desc",
+                            "Games of Lichess and Chess.com accounts and games against the bots.",
+                          )}
+                        </Text>
+                      </Box>
+                    </Group>
+                  </UnstyledButton>
+                  {playersOpen && (
+                    <SimpleGrid
+                      cols={{ base: 1, md: 2 }}
+                      spacing={{ base: "md", md: "sm" }}
+                      p="xs"
+                      pt={0}
+                    >
+                      {playerDatabases.map(renderDatabase)}
+                    </SimpleGrid>
+                  )}
+                </>
+              )}
             </ScrollArea>
             {!isLoading && filteredDatabases.length === 0 && (
               <Center h="100%">

@@ -447,6 +447,48 @@ function openingLine(
     return { id, moves: OPENING_LINES[id], weight, side };
 }
 
+/** The opening each line of an original bot belongs to, as the interface names it. */
+const ORIGINAL_OPENING_OF_LINE = {
+    italian: "italian",
+    twoKnights: "italian",
+    ruyLopez: "ruy-lopez",
+    scotch: "scotch",
+    sicilian: "sicilian",
+    sicilianEnglishAttack: "sicilian",
+    scandinavian: "scandinavian",
+    caroKann: "caro-kann",
+    french: "french",
+    queensGambit: "queens-gambit",
+    slav: "slav",
+    london: "london",
+    nimzoIndian: "nimzo-indian",
+    queensIndian: "queens-indian",
+    kingsIndian: "kings-indian",
+    pirc: "pirc",
+    modern: "modern",
+    kingsIndianAttack: "kings-indian-attack",
+    grunfeld: "grunfeld",
+    english: "english",
+    reti: "reti",
+} as const satisfies Record<OpeningLineId, string>;
+
+export type OriginalBotOpeningId = (typeof ORIGINAL_OPENING_OF_LINE)[OpeningLineId];
+
+const SIDE_ORDER: Record<HumanBotOpeningLineSide, number> = { white: 0, both: 1, black: 2 };
+
+/**
+ * The openings of an original bot (the first 15, before the catalogue), White first and without
+ * repeats; catalogue bots show their families instead.
+ */
+export function originalBotOpenings(profile: HumanBotProfile): OriginalBotOpeningId[] {
+    if (profile.catalog) return [];
+    const openings = [...profile.repertoire.lines]
+        .sort((left, right) => SIDE_ORDER[left.side] - SIDE_ORDER[right.side])
+        .map((line) => ORIGINAL_OPENING_OF_LINE[line.id as OpeningLineId])
+        .filter((opening) => opening !== undefined);
+    return [...new Set(openings)];
+}
+
 const ORIGINAL_HUMAN_BOT_REPERTOIRES = [
     {
         id: "luna-e4-explorer",

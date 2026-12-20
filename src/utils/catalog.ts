@@ -20,6 +20,8 @@ export type CatalogLicense = { name: string; url: string; applies_to: string };
 
 /** What Onyx tells about the databases it publishes; others in a catalog may lack it. */
 export type CatalogOrigin = {
+    /** Stable id of the database (`lumbras-otb`); the interface translates its description by it. */
+    id?: string;
     /** Month of the source, `YYYY-MM`. */
     version?: string;
     compressed_size?: number;

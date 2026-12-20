@@ -6,6 +6,7 @@ import { parseUci } from "chessops";
 import { playUci } from "./repertoireGenerator/positions";
 import {
     courseThemeTitle,
+    detectTacticsStartingActor,
     extractTacticsComments,
     pgnRecordHasMoves,
     pgnRecordIndex,
@@ -49,6 +50,48 @@ describe("solutionLinesWith", () => {
         expect(solutionLinesWith(FEN, lines, 0, "c3b5")).toEqual([lines[0]]);
         expect(solutionLinesWith(FEN, lines, 0, "a2a3")).toEqual([lines[1]]);
         expect(solutionLinesWith(FEN, lines, 0, "h2h3")).toEqual([]);
+    });
+});
+
+describe("detectTacticsStartingActor", () => {
+    type Step = { comment?: string; annotations?: TreeNode["annotations"] };
+    function record(comment: string, first: Step = {}, reply: Step | null = {}) {
+        const tree = defaultTree();
+        tree.root.comment = comment;
+        const add = (parent: TreeNode, san: string, uci: string, step: Step) => {
+            const node = createNode({ fen: FEN, move: parseUci(uci)!, san, halfMoves: 1 });
+            parent.children.push(Object.assign(node, step));
+            return node;
+        };
+        const node = add(tree.root, "e4", "e2e4", first);
+        if (reply) add(node, "e5", "e7e5", reply);
+        return detectTacticsStartingActor(tree.root);
+    }
+
+    it("finds the opponent's move when the question comes after it", () => {
+        expect(record("", { comment: "[%mdl 32768] How should Black recapture on d4?" })).toBe(
+            "opponent",
+        );
+        expect(record("", { comment: "¿Cómo deben capturar las negras?" })).toBe("opponent");
+        expect(record("", { comment: "Should White play Rxd7?" })).toBe("opponent");
+    });
+
+    it("finds the student's move when the question comes before it", () => {
+        expect(record("Can you find the plan?", { comment: "Why not 1.d4?" })).toBe("student");
+        expect(record("", { comment: "Did you see it?", annotations: ["!"] })).toBe("student");
+    });
+
+    it("uses the move marked as good when there is no question", () => {
+        expect(record("", {}, { annotations: ["!"] })).toBe("opponent");
+        expect(record("Find the plan.", {}, { annotations: ["!"] })).toBeNull();
+    });
+
+    it("does not take the marks of moves for questions, and admits having no clue", () => {
+        expect(record("", { comment: "Better than 14. dxc4? or Nxd4??, and Rxd7? loses." })).toBe(
+            null,
+        );
+        expect(record("")).toBeNull();
+        expect(record("", { comment: "How should Black reply?" }, null)).toBeNull();
     });
 });
 

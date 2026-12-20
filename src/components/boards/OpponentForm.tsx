@@ -43,7 +43,6 @@ import {
   MAIA_ELO_MAX,
   MAIA_ELO_MIN,
   type HumanBotProfileId,
-  type HumanBotRepertoireId,
   isMaiaEngine,
 } from "@/utils/humanBots";
 import { useSavedTwins, useTwinLookup } from "@/state/savedTwins";
@@ -62,7 +61,7 @@ import { type TwinThinking, twinTiming } from "@/utils/preparation/twin";
 import { useProfileLabel } from "@/components/players/preparation/twinLabels";
 import { useRhythmLabel } from "./RatedGameSelector";
 import { EnginesSelect } from "./EnginesSelect";
-import { BotSummaryCard, useCatalogRepertoireLabel } from "./BotPicker";
+import { BotSummaryCard, useRepertoireLabel } from "./BotPicker";
 
 export type OpponentSettings =
   | {
@@ -143,7 +142,7 @@ export function OpponentForm({
   const { t } = useTranslation();
   const installedMaia = useInstalledMaia();
   const [eloDraft, setEloDraft] = useState<string | null>(null);
-  const catalogRepertoireLabel = useCatalogRepertoireLabel();
+  const repertoireLabel = useRepertoireLabel();
   const botModel = useBotModel(opponent.type === "humanBot" ? opponent.engine : null);
   const humanBotProfile = getHumanBotProfile(
     opponent.type === "humanBot" ? opponent.profileId : DEFAULT_HUMAN_BOT_PROFILE_ID,
@@ -251,27 +250,6 @@ export function OpponentForm({
         };
       });
     }
-  }
-
-  function getRepertoireLabel(repertoireId: HumanBotRepertoireId): string {
-    const labels: Record<HumanBotRepertoireId, string> = {
-      "luna-e4-explorer": t("HumanBots.Repertoire.Luna", "E4 explorer"),
-      "sofia-fixed-starter": t("HumanBots.Repertoire.Sofia", "Fixed three-move starter"),
-      "nico-sicilian-attack": t("HumanBots.Repertoire.Nico", "Sicilian attack"),
-      "daniela-french": t("HumanBots.Repertoire.Daniela", "French specialist"),
-      "marcos-maia-natural": t("HumanBots.Repertoire.Marcos", "Maia natural; no repertoire"),
-      "vera-classical-choices": t("HumanBots.Repertoire.Vera", "Classical choices"),
-      "carlos-london-english": t("HumanBots.Repertoire.Carlos", "London and English"),
-      "gabriel-queen-pawn": t("HumanBots.Repertoire.Gabriel", "Queen's pawn"),
-      "nelson-indian-defenses": t("HumanBots.Repertoire.Nelson", "Indian defenses"),
-      "irene-solid-classical": t("HumanBots.Repertoire.Irene", "Solid classical"),
-      "mariann-classical-defenses": t("HumanBots.Repertoire.Mariann", "Classical defenses"),
-      "valeria-pirc-modern": t("HumanBots.Repertoire.Valeria", "Pirc and Modern"),
-      "leo-flexible-mainlines": t("HumanBots.Repertoire.Leo", "Flexible main lines"),
-      "tomas-kings-indian": t("HumanBots.Repertoire.Tomas", "King's Indian systems"),
-      "atlas-mainline": t("HumanBots.Repertoire.Atlas", "Grandmaster main lines"),
-    };
-    return labels[repertoireId] ?? catalogRepertoireLabel(humanBotProfile);
   }
 
   return (
@@ -487,7 +465,7 @@ export function OpponentForm({
               <BotSummaryCard
                 profile={humanBotProfile}
                 clock={opponent.timeControl}
-                repertoireLabel={getRepertoireLabel(humanBotProfile.repertoireId)}
+                repertoireLabel={repertoireLabel(humanBotProfile)}
                 onChange={(profileId) =>
                   setOpponent((prev) =>
                     prev.type === "humanBot"

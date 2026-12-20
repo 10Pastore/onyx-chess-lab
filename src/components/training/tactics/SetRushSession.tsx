@@ -248,13 +248,13 @@ export default function SetRushSession({
     if (visual === "blind" && exercise) {
       const view = blindForExercise(
         exercise.fen,
-        set.config.startingActor,
+        exercise.startingActor,
         exercise.solutionLines[0]?.[0],
       );
       if (view) return { kind: "blind", fen: view.fen, hiddenSans: view.hiddenSans };
     }
     return { kind: "normal" };
-  }, [exercise, set.config.startingActor, visual]);
+  }, [exercise, visual]);
 
   const formats: Array<{ value: RushFormat; label: string; icon: typeof IconBolt; desc: string }> =
     [
@@ -465,7 +465,7 @@ export default function SetRushSession({
               <GuidedTacticsBoard
                 key={`${exercise.id}-${position}-${visual}`}
                 exercise={exercise}
-                startingActor={set.config.startingActor}
+                startingActor={exercise.startingActor}
                 visualization={visualization}
                 disabled={answered}
                 variationSeed={position}

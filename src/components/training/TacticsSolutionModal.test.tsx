@@ -18,6 +18,7 @@ const exercise: TacticsLoadedExercise = {
   recordIndex: 0,
   title: "Opening line",
   fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  startingActor: "student",
   solutionLines: [["e2e4", "e7e5"]],
   hasVariations: false,
   sourcePgn: "",
