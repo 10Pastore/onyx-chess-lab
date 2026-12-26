@@ -11,6 +11,7 @@ import {
 import { INITIAL_TACTICS_RATING, ratingBandFor, updateTacticsRating } from "./tacticsRating";
 import {
     addTacticsReviewItem,
+    clearTacticsReview,
     dueTacticsReview,
     emptyTacticsReview,
     recordBest,
@@ -145,6 +146,18 @@ describe("tactics review", () => {
             solved: 1,
             lastResult: "solved",
         });
+    });
+
+    it("clears the review without touching the rating, the best results or the settings", () => {
+        const rating = { ...INITIAL_TACTICS_RATING, rating: 1723, games: 40 };
+        const before = {
+            ...recordBest(addTacticsReviewItem(emptyTacticsReview(), item), "storm", 12),
+            autoAdd: false,
+            rating,
+        };
+        const cleared = clearTacticsReview(before);
+        expect(cleared).toEqual({ ...before, items: {} });
+        expect(dueTacticsReview(cleared)).toHaveLength(0);
     });
 
     it("keeps only the best storm result", () => {

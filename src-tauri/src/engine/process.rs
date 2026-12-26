@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     fmt::Display,
     path::PathBuf,
     process::Stdio,
@@ -43,6 +43,12 @@ pub(crate) fn resolve_launch_args(
     (resolved_args, uses_random_seed.then_some(random_seed))
 }
 
+/// Option names ignore case, and some engines write spaces where others write underscores:
+/// Komodo Dragon declares "UCI Elo" and "UCI LimitStrength" instead of the standard names.
+fn option_key(name: &str) -> String {
+    name.to_lowercase().replace('_', " ")
+}
+
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum EngineLog {
@@ -82,7 +88,8 @@ pub struct BaseEngine {
     kill_handle: EngineKillHandle,
     logs: Vec<EngineLog>,
     launch_metadata: EngineLaunchMetadata,
-    supported_options: HashSet<String>,
+    /// Options the engine declares: the key to look them up and the name it expects.
+    supported_options: HashMap<String, String>,
 }
 
 impl BaseEngine {
@@ -150,7 +157,7 @@ impl BaseEngine {
                 applied_options: Vec::new(),
                 skipped_unsupported_options: Vec::new(),
             },
-            supported_options: HashSet::new(),
+            supported_options: HashMap::new(),
         })
     }
 
@@ -227,9 +234,9 @@ impl BaseEngine {
             if let Some(option) = line
                 .strip_prefix("option name ")
                 .and_then(|value| value.split_once(" type "))
-                .map(|(name, _)| name.trim().to_lowercase())
+                .map(|(name, _)| name.trim().to_string())
             {
-                self.supported_options.insert(option);
+                self.supported_options.insert(option_key(&option), option);
             }
             if line.starts_with(expected) {
                 return Ok(());
@@ -254,15 +261,15 @@ impl BaseEngine {
     where
         T: Display,
     {
-        if !self.supported_options.contains(&name.to_lowercase()) {
+        let Some(declared) = self.supported_options.get(&option_key(name)).cloned() else {
             self.launch_metadata
                 .skipped_unsupported_options
                 .push(name.to_string());
             self.log_gui_message(&format!("skipped unsupported option: {name}"));
             return Ok(false);
-        }
+        };
 
-        self.set_option(name, value).await?;
+        self.set_option(&declared, value).await?;
         Ok(true)
     }
 
@@ -454,6 +461,12 @@ mod tests {
                     )
                     .unwrap();
                     writeln!(stdout, "option name UCI_Chess960 type check default false").unwrap();
+                    // Komodo Dragon writes its Elo options with a space.
+                    writeln!(
+                        stdout,
+                        "option name UCI Elo type spin default 3500 min 1 max 3500"
+                    )
+                    .unwrap();
                     writeln!(stdout, "uciok").unwrap();
                 }
                 "isready" => {
@@ -551,15 +564,26 @@ mod tests {
             .await
             .unwrap());
         assert!(engine.set_option_if_supported("Threads", 1).await.unwrap());
+        assert!(engine
+            .set_option_if_supported("UCI_Elo", 1320)
+            .await
+            .unwrap());
 
         let metadata = engine.launch_metadata();
         assert_eq!(metadata.skipped_unsupported_options, ["Skill Level"]);
         assert_eq!(
             metadata.applied_options,
-            [EngineOption {
-                name: "Threads".to_string(),
-                value: "1".to_string(),
-            }]
+            [
+                EngineOption {
+                    name: "Threads".to_string(),
+                    value: "1".to_string(),
+                },
+                // The name the engine declares, not the one asked for.
+                EngineOption {
+                    name: "UCI Elo".to_string(),
+                    value: "1320".to_string(),
+                }
+            ]
         );
         engine.quit().await.unwrap();
     }

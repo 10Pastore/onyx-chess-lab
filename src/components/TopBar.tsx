@@ -1,8 +1,17 @@
-import { Box, Button, Center, Group, Image, Menu, Text } from "@mantine/core";
-import { useColorScheme } from "@mantine/hooks";
+import {
+  Box,
+  Button,
+  Center,
+  Group,
+  Image,
+  Menu,
+  Text,
+  useComputedColorScheme,
+} from "@mantine/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useEffect, useState } from "react";
 import onyxLogo from "../../logo/OnyxLogov2.png";
+import { toggleFullscreen } from "@/utils/fullscreen";
 import classes from "./TopBar.module.css";
 
 const appWindow = getCurrentWebviewWindow();
@@ -79,19 +88,20 @@ type MenuGroup = {
 };
 
 function TopBar({ menuActions }: { menuActions: MenuGroup[] }) {
-  const colorScheme = useColorScheme();
+  const colorScheme = useComputedColorScheme("dark");
   const [isMaximized, setIsMaximized] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
-    const checkMaximized = async () => {
-      const maximized = await appWindow.isMaximized();
-      setIsMaximized(maximized);
+    const checkWindowState = async () => {
+      setIsMaximized(await appWindow.isMaximized());
+      setIsFullscreen(await appWindow.isFullscreen());
     };
 
-    checkMaximized();
+    checkWindowState();
 
     const unlisten = appWindow.onResized(() => {
-      checkMaximized();
+      checkWindowState();
     });
 
     return () => {
@@ -99,10 +109,13 @@ function TopBar({ menuActions }: { menuActions: MenuGroup[] }) {
     };
   }, []);
 
+  // In fullscreen the bar must not move the window, nor maximize it on double click.
+  const dragRegion = !isFullscreen;
+
   return (
     <Group>
       <Box style={{ flexGrow: 1 }}>
-        <Group data-tauri-drag-region gap="xs" px="sm">
+        <Group data-tauri-drag-region={dragRegion} gap="xs" px="sm">
           <Box h="1.25rem" w="1.25rem">
             <Image src={onyxLogo} fit="fill" />
           </Box>
@@ -162,17 +175,19 @@ function TopBar({ menuActions }: { menuActions: MenuGroup[] }) {
         </Group>
       </Box>
       <Box>
-        <Group gap={0} data-tauri-drag-region>
+        <Group gap={0} data-tauri-drag-region={dragRegion}>
           <Center h="2.25rem" w={45} onClick={() => appWindow.minimize()} className={classes.icon}>
             <IconMinimize />
           </Center>
           <Center
             h="2.25rem"
             w={45}
-            onClick={() => appWindow.toggleMaximize()}
+            onClick={() =>
+              isFullscreen ? toggleFullscreen(appWindow) : appWindow.toggleMaximize()
+            }
             className={classes.icon}
           >
-            {isMaximized ? <IconMaximize /> : <IconSquare />}
+            {isMaximized || isFullscreen ? <IconMaximize /> : <IconSquare />}
           </Center>
           <Center h="2.25rem" w={45} onClick={() => appWindow.close()} className={classes.close}>
             <IconX />

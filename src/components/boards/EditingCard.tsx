@@ -1,6 +1,7 @@
 import { Box, Card, CloseButton, Divider, ScrollArea } from "@mantine/core";
 import type { Piece } from "chessops";
 import { useContext } from "react";
+import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { TreeStateContext } from "../common/TreeStateContext";
 import FenInput from "../panels/info/FenInput";
@@ -22,6 +23,7 @@ function EditingCard({
   /** False when the caller shows the piece palette elsewhere (beside the board, for books). */
   palette?: boolean;
 }) {
+  const { t } = useTranslation();
   const store = useContext(TreeStateContext)!;
   const fen = useStore(store, (s) => s.currentNode().fen);
   const headers = useStore(store, (s) => s.headers);
@@ -34,8 +36,11 @@ function EditingCard({
       className={classes.card}
       withBorder
     >
+      {/* Above the scroll area, which starts under the button and would take its clicks. */}
       <CloseButton
-        style={{ position: "absolute", top: 10, right: 15 }}
+        size="lg"
+        aria-label={t("Common.Close")}
+        style={{ position: "absolute", top: 7, right: 12, zIndex: 1 }}
         onClick={() => setEditingMode(false)}
       />
       {/* The upper part scrolls; the piece palette stays visible below it and outside the

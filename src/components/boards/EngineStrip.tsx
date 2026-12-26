@@ -76,6 +76,12 @@ const engineStripCollapsedAtom = atomWithStorage("engine-strip-collapsed", false
 
 /** Lines shown per engine before "+N"; more lines would take the board's room. */
 const VISIBLE_LINES = 2;
+/** Room kept for the lines with "show all"; the strip scrolls beyond its own maximum height. */
+const MAX_RESERVED_LINES = 20;
+/** Heights of `.line`, `.more` and the padding of `.lines`, in pixels. */
+const LINE_HEIGHT = 22;
+const MORE_HEIGHT = 18;
+const LINES_PADDING = 2;
 
 /** What the strip shows when the engine reports an error before giving any line. */
 function engineErrorMessage(error: string, t: TFunction) {
@@ -382,6 +388,16 @@ const EngineSection = memo(function EngineSection({
 
   const visible = showAll || wide ? (variations ?? []) : (variations ?? []).slice(0, VISIBLE_LINES);
   const hidden = (variations?.length ?? 0) - visible.length;
+  // Under the board, the room of the lines stays the same while they load or change: the board
+  // takes the height the strip leaves, so it would jump on every move.
+  const reservedRows =
+    !wide && (settings.enabled || ev.size > 0)
+      ? Math.min(lines, showAll ? MAX_RESERVED_LINES : VISIBLE_LINES)
+      : 0;
+  const reservedHeight =
+    reservedRows > 0
+      ? reservedRows * LINE_HEIGHT + LINES_PADDING + (lines > VISIBLE_LINES ? MORE_HEIGHT : 0)
+      : undefined;
 
   return (
     <div className={classes.section}>
@@ -490,36 +506,41 @@ const EngineSection = memo(function EngineSection({
       </div>
 
       {settings.enabled && progress < 100 && !isGameOver && (
-        <Progress value={progress} size={2} radius={0} color={color} animated />
+        <div className={classes.progress}>
+          <Progress value={progress} size={2} radius={0} color={color} animated />
+        </div>
       )}
 
-      {!collapsed &&
-        (message ? (
-          <div className={classes.message}>{message}</div>
-        ) : (
-          best &&
-          finalFen && (
-            <div className={classes.lines}>
-              {visible.map((line, row) => (
-                <EngineLine
-                  key={row}
-                  line={line}
-                  maia={maia}
-                  halfMoves={halfMoves}
-                  threat={effectiveThreat}
-                  primary={row === 0}
-                />
-              ))}
-              {!wide && (hidden > 0 || showAll) && (variations?.length ?? 0) > VISIBLE_LINES && (
-                <UnstyledButton className={classes.more} onClick={() => setShowAll((v) => !v)}>
-                  {showAll
-                    ? t("EngineStrip.FewerLines", "Show fewer lines")
-                    : t("EngineStrip.MoreLines", "+{{count}} more", { count: hidden })}
-                </UnstyledButton>
-              )}
-            </div>
-          )
-        ))}
+      {!collapsed && (
+        <div style={{ minHeight: reservedHeight }}>
+          {message ? (
+            <div className={classes.message}>{message}</div>
+          ) : (
+            best &&
+            finalFen && (
+              <div className={classes.lines}>
+                {visible.map((line, row) => (
+                  <EngineLine
+                    key={row}
+                    line={line}
+                    maia={maia}
+                    halfMoves={halfMoves}
+                    threat={effectiveThreat}
+                    primary={row === 0}
+                  />
+                ))}
+                {!wide && (hidden > 0 || showAll) && (variations?.length ?? 0) > VISIBLE_LINES && (
+                  <UnstyledButton className={classes.more} onClick={() => setShowAll((v) => !v)}>
+                    {showAll
+                      ? t("EngineStrip.FewerLines", "Show fewer lines")
+                      : t("EngineStrip.MoreLines", "+{{count}} more", { count: hidden })}
+                  </UnstyledButton>
+                )}
+              </div>
+            )
+          )}
+        </div>
+      )}
     </div>
   );
 });

@@ -71,6 +71,7 @@ import { useTacticsReview } from "@/state/tacticsReview";
 import { addPuzzleSet, recentSetStats } from "@/utils/puzzleSets";
 import { PROVISIONAL_DEVIATION, ratingBandFor } from "@/utils/tacticsRating";
 import {
+  clearTacticsReview,
   dueTacticsReview,
   recordTacticsReview,
   type TacticsReviewItem,
@@ -913,6 +914,7 @@ export default function TacticsDashboardV2Page() {
             state={tacticsReview}
             onReview={() => tacticsReview && setReviewSessionItems(dueTacticsReview(tacticsReview))}
             onAutoAddChange={(autoAdd) => updateTacticsReview((state) => ({ ...state, autoAdd }))}
+            onClear={() => updateTacticsReview(clearTacticsReview)}
           />
         </div>
 

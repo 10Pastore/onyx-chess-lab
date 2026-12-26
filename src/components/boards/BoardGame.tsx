@@ -175,6 +175,7 @@ import BotLeaguePanel from "./BotLeaguePanel";
 import { ModelGameBatchProgress, ModelGameBatchSetup } from "./ModelGameBatchPanel";
 import ModelGameExperimentHistory from "./ModelGameExperimentHistory";
 import { OpponentForm, type OpponentSettings } from "./OpponentForm";
+import setupClasses from "./OpponentSetup.module.css";
 import { PanelHeader, PanelTitle } from "../tabs/RightColumn";
 import TournamentGamePanel from "../tournaments/TournamentGamePanel";
 import { TOURNAMENT_HEADERS } from "../tournaments/useTournamentGameLauncher";
@@ -2464,48 +2465,59 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
                       )}
                       {!botSetupActive && (
                         <>
-                          <Group>
-                            <Text flex={1} ta="center" fz="lg" fw="bold">
-                              {generatorMode
-                                ? t("Fen.White", "White")
-                                : match(inputColor)
-                                    .with("white", () => t("Fen.White", "White"))
-                                    .with("random", () => t("HumanBots.Setup.Random", "Random"))
-                                    .with("black", () => t("Fen.Black", "Black"))
-                                    .exhaustive()}
-                            </Text>
-                            {generatorMode ? (
-                              <Tooltip label={t("ModelGame.SwapColors", "Cambiar colores")}>
-                                <ActionIcon
-                                  aria-label={t("ModelGame.SwapColors", "Cambiar colores")}
-                                  onClick={swapModelGameColors}
-                                >
-                                  <IconArrowsExchange />
-                                </ActionIcon>
-                              </Tooltip>
-                            ) : (
-                              <Tooltip label={t("Board.Game.CycleColor", "Cambiar color")}>
-                                <ActionIcon
-                                  aria-label={t("Board.Game.CycleColor", "Cambiar color")}
-                                  onClick={cycleColor}
-                                >
-                                  <IconArrowsExchange />
-                                </ActionIcon>
-                              </Tooltip>
-                            )}
-                            <Text flex={1} ta="center" fz="lg" fw="bold">
-                              {generatorMode
-                                ? t("Fen.Black", "Black")
-                                : match(inputColor)
-                                    .with("white", () => t("Fen.Black", "Black"))
-                                    .with("random", () => t("HumanBots.Setup.Random", "Random"))
-                                    .with("black", () => t("Fen.White", "White"))
-                                    .exhaustive()}
-                            </Text>
-                          </Group>
-                          <Box flex={1} data-tour="generator.players">
-                            <Group style={{ alignItems: "start" }}>
+                          <Box className={setupClasses.container} data-tour="generator.players">
+                            <div className={setupClasses.grid}>
+                              <Text
+                                className={setupClasses.firstTitle}
+                                ta="center"
+                                fz="lg"
+                                fw="bold"
+                              >
+                                {generatorMode
+                                  ? t("Fen.White", "White")
+                                  : match(inputColor)
+                                      .with("white", () => t("Fen.White", "White"))
+                                      .with("random", () => t("HumanBots.Setup.Random", "Random"))
+                                      .with("black", () => t("Fen.Black", "Black"))
+                                      .exhaustive()}
+                              </Text>
+                              {generatorMode ? (
+                                <Tooltip label={t("ModelGame.SwapColors", "Cambiar colores")}>
+                                  <ActionIcon
+                                    className={setupClasses.swap}
+                                    aria-label={t("ModelGame.SwapColors", "Cambiar colores")}
+                                    onClick={swapModelGameColors}
+                                  >
+                                    <IconArrowsExchange />
+                                  </ActionIcon>
+                                </Tooltip>
+                              ) : (
+                                <Tooltip label={t("Board.Game.CycleColor", "Cambiar color")}>
+                                  <ActionIcon
+                                    className={setupClasses.swap}
+                                    aria-label={t("Board.Game.CycleColor", "Cambiar color")}
+                                    onClick={cycleColor}
+                                  >
+                                    <IconArrowsExchange />
+                                  </ActionIcon>
+                                </Tooltip>
+                              )}
+                              <Text
+                                className={setupClasses.secondTitle}
+                                ta="center"
+                                fz="lg"
+                                fw="bold"
+                              >
+                                {generatorMode
+                                  ? t("Fen.Black", "Black")
+                                  : match(inputColor)
+                                      .with("white", () => t("Fen.Black", "Black"))
+                                      .with("random", () => t("HumanBots.Setup.Random", "Random"))
+                                      .with("black", () => t("Fen.White", "White"))
+                                      .exhaustive()}
+                              </Text>
                               <OpponentForm
+                                className={setupClasses.first}
                                 sameTimeControl={sameTimeControl}
                                 opponent={player1Settings}
                                 setOpponent={setPlayer1Settings}
@@ -2514,8 +2526,9 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
                                 showSeed={generatorMode}
                                 humanTimingEnabled={!generatorMode}
                               />
-                              <Divider orientation="vertical" />
+                              <div className={setupClasses.divider} />
                               <OpponentForm
+                                className={setupClasses.second}
                                 sameTimeControl={sameTimeControl}
                                 opponent={player2Settings}
                                 setOpponent={setPlayer2Settings}
@@ -2524,7 +2537,7 @@ function BoardGame({ generatorMode = false }: { generatorMode?: boolean }) {
                                 showSeed={generatorMode}
                                 humanTimingEnabled={!generatorMode}
                               />
-                            </Group>
+                            </div>
                           </Box>
                         </>
                       )}

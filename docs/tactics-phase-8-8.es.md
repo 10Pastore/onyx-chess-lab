@@ -81,7 +81,8 @@ Tormenta y racha no puntúan el Elo (suben a propósito) y desactivan pistas y s
 - **Persistencia:** archivo propio `tactics-review-v1.json`, leído bajo demanda (no al arrancar),
   escritura atómica y con espera, y archivo inválido apartado, como `mistake-queue-v1.json`.
 - En **Entrenamiento → Táctica**, dos tarjetas arriba: **Elo táctico** con tendencia (últimos 60) y
-  **Repaso** con pendientes, total, próximo repaso y botón **Repasar**.
+  **Repaso** con pendientes, total, próximo repaso y botón **Repasar**. **Vaciar repaso**
+  (con confirmación) quita todas las tácticas sin tocar el Elo, los mejores resultados ni los sets.
 
 ## Constructor de sets (I-20)
 

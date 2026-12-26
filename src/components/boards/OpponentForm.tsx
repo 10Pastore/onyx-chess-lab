@@ -34,7 +34,6 @@ import {
   type EnginePlayerPresetId,
 } from "@/utils/enginePresets";
 import {
-  buildMaiaEngineSettings,
   clampMaiaElo,
   DEFAULT_HUMAN_BOT_PROFILE_ID,
   DEFAULT_MAIA_ELO,
@@ -45,6 +44,11 @@ import {
   type HumanBotProfileId,
   isMaiaEngine,
 } from "@/utils/humanBots";
+import {
+  type RegularEngineSearch,
+  selectOpponentEngine,
+  setHumanModelElo,
+} from "@/utils/opponentEngine";
 import { useSavedTwins, useTwinLookup } from "@/state/savedTwins";
 import { enginesAtom } from "@/state/atoms";
 import { useAtomValue } from "jotai";
@@ -79,6 +83,8 @@ export type OpponentSettings =
       engineSettings?: EngineSettings;
       presetId?: EnginePlayerPresetId;
       targetElo?: number;
+      /** The settings of regular engines, kept while Maia or DSC is selected. */
+      regularSearch?: RegularEngineSearch;
       seed?: number;
       timeUnit?: TimeType;
       incrementUnit?: TimeType;
@@ -130,6 +136,7 @@ export function OpponentForm({
   allowedTypes = ["human", "engine", "humanBot"],
   showSeed = false,
   humanTimingEnabled = true,
+  className,
 }: {
   sameTimeControl: boolean;
   opponent: OpponentSettings;
@@ -138,6 +145,7 @@ export function OpponentForm({
   allowedTypes?: OpponentType[];
   showSeed?: boolean;
   humanTimingEnabled?: boolean;
+  className?: string;
 }) {
   const { t } = useTranslation();
   const installedMaia = useInstalledMaia();
@@ -190,16 +198,7 @@ export function OpponentForm({
   function applyMaiaElo(targetElo: number) {
     setOpponent((prev) => {
       if (prev.type !== "engine" || !prev.engine || !isMaiaEngine(prev.engine)) return prev;
-      return {
-        ...prev,
-        targetElo,
-        presetId: "custom",
-        engineSettings: buildMaiaEngineSettings(
-          targetElo,
-          prev.engineSettings ?? prev.engine.settings ?? [],
-        ),
-        go: { t: "Depth", c: 1 },
-      };
+      return setHumanModelElo(prev, targetElo);
     });
   }
 
@@ -253,7 +252,7 @@ export function OpponentForm({
   }
 
   return (
-    <Stack flex={1}>
+    <Stack className={className} miw={0}>
       <SegmentedControl
         data={[
           {
@@ -302,37 +301,9 @@ export function OpponentForm({
           <EnginesSelect
             engine={opponent.engine}
             setEngine={(engine) =>
-              setOpponent((prev) => {
-                if (prev.type !== "engine") return prev;
-                const presetId = prev.presetId ?? "custom";
-                const maia = Boolean(engine && isMaiaEngine(engine));
-                const previousMaia = Boolean(prev.engine && isMaiaEngine(prev.engine));
-                const targetElo = maia
-                  ? previousMaia
-                    ? (prev.targetElo ?? DEFAULT_MAIA_ELO)
-                    : DEFAULT_MAIA_ELO
-                  : (prev.targetElo ?? 1800);
-                const applied = maia
-                  ? {
-                      settings: buildMaiaEngineSettings(targetElo, engine?.settings ?? []),
-                      go: { t: "Depth", c: 1 } as GoMode,
-                    }
-                  : applyEnginePlayerPreset(
-                      engine?.settings ?? [],
-                      prev.go,
-                      presetId,
-                      targetElo,
-                      engine?.name,
-                    );
-                return {
-                  ...prev,
-                  engine,
-                  engineSettings: applied.settings,
-                  go: applied.go,
-                  presetId: maia ? "custom" : presetId,
-                  targetElo: maia ? targetElo : prev.targetElo,
-                };
-              })
+              setOpponent((prev) =>
+                prev.type === "engine" ? selectOpponentEngine(prev, engine) : prev,
+              )
             }
           />
           {!maiaEngine && (

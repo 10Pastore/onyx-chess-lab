@@ -11,7 +11,9 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { Sparkline } from "@mantine/charts";
-import { IconChartLine, IconRepeat } from "@tabler/icons-react";
+import { IconChartLine, IconRepeat, IconTrash } from "@tabler/icons-react";
+import { useState } from "react";
+import ConfirmModal from "@/components/common/ConfirmModal";
 import { formatReviewInterval } from "@/components/files/opening";
 import { PROVISIONAL_DEVIATION } from "@/utils/tacticsRating";
 import {
@@ -28,12 +30,15 @@ export default function TacticsProgressCards({
   state,
   onReview,
   onAutoAddChange,
+  onClear,
 }: {
   state: TacticsReviewState | null;
   onReview: () => void;
   onAutoAddChange: (value: boolean) => void;
+  onClear: () => void;
 }) {
   const { t: trainingT } = useTrainingTranslation();
+  const [confirmClear, setConfirmClear] = useState(false);
   const rating = state?.rating;
   const history = rating?.history ?? [];
   const recent = history.slice(-60);
@@ -152,8 +157,34 @@ export default function TacticsProgressCards({
                 onChange={(event) => onAutoAddChange(event.currentTarget.checked)}
               />
             </Tooltip>
+            {total > 0 && (
+              <Button
+                size="compact-xs"
+                variant="subtle"
+                color="gray"
+                leftSection={<IconTrash size={14} />}
+                onClick={() => setConfirmClear(true)}
+              >
+                {trainingT("Tactics.Progress.Clear", "Clear review")}
+              </Button>
+            )}
           </Stack>
         </Group>
+        <ConfirmModal
+          title={trainingT("Tactics.Progress.ClearTitle", "Clear the review of missed tactics?")}
+          description={trainingT(
+            "Tactics.Progress.ClearDescription",
+            "All the tactics in the review ({{total}}) leave it. Your tactical rating, your best results and your sets stay as they are.",
+            { total },
+          )}
+          opened={confirmClear}
+          onClose={() => setConfirmClear(false)}
+          onConfirm={() => {
+            onClear();
+            setConfirmClear(false);
+          }}
+          confirmLabel={trainingT("Tactics.Progress.Clear", "Clear review")}
+        />
       </Card>
     </SimpleGrid>
   );

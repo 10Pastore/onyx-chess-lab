@@ -145,9 +145,19 @@ export default function ImportModal({
             });
           }
         } else {
-          const tempFile = await resolve(await tempDir(), `import_${Date.now()}.pgn`);
-          await writeTextFile(tempFile, pgn);
-          await openFile(tempFile, setTabs, setActiveTab, {
+          let target: string | FileMetadata;
+          if (save) {
+            const newFile = await createFile({ filename, filetype, pgn, dir: documentDir });
+            if (newFile.isErr) {
+              setError(newFile.error.message);
+              return false;
+            }
+            target = newFile.value;
+          } else {
+            target = await resolve(await tempDir(), `import_${Date.now()}.pgn`);
+            await writeTextFile(target, pgn);
+          }
+          await openFile(target, setTabs, setActiveTab, {
             reuseTabId: isEmptyAnalysisTab(currentTab) ? currentTab?.value : undefined,
           });
         }
@@ -269,7 +279,10 @@ export default function ImportModal({
               placeholder={t("Common.EnterFileName")}
               required
               value={filename}
-              onChange={(e) => setFilename(e.currentTarget.value)}
+              onChange={(e) => {
+                setFilename(e.currentTarget.value);
+                setError("");
+              }}
               error={error}
             />
 
@@ -318,7 +331,7 @@ export default function ImportModal({
     .exhaustive();
 
   const disabled = match(importType)
-    .with("PGN", () => !pgn && !file)
+    .with("PGN", () => (!pgn && !file) || (save && !filename.trim()))
     .with("Link", () => !link)
     .with("FEN", () => !fen)
     .exhaustive();

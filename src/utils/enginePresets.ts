@@ -86,8 +86,10 @@ const PRESET_OVERRIDES: Record<Exclude<EnginePlayerPresetId, "custom">, EngineSe
 };
 
 function upsertSettings(base: EngineSettings, overrides: EngineSettings): EngineSettings {
-    const overriddenNames = new Set(overrides.map((option) => option.name));
-    return [...base.filter((option) => !overriddenNames.has(option.name)), ...overrides];
+    // Some engines write "UCI Elo" instead of "UCI_Elo"; both are the same option.
+    const key = (name: string) => name.toLowerCase().replaceAll("_", " ");
+    const overriddenNames = new Set(overrides.map((option) => key(option.name)));
+    return [...base.filter((option) => !overriddenNames.has(key(option.name))), ...overrides];
 }
 
 export function applyEnginePlayerPreset(

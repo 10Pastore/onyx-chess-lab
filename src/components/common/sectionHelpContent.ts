@@ -42,7 +42,7 @@ export function sectionHelp(section: HelpSection, t: TFunction): SectionHelpCont
                     ),
                     t(
                         "Help.Tactics.Failed",
-                        "Missed puzzles come back in the spaced “Review of missed tactics”. To retry the misses of one set, use “Train failed” in its ⋯ menu.",
+                        "Missed puzzles come back in the spaced “Review of missed tactics”; “Clear review” empties it. To retry the misses of one set, use “Train failed” in its ⋯ menu.",
                     ),
                     t(
                         "Help.Tactics.Trainer",

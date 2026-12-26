@@ -168,6 +168,11 @@ export function removeTacticsReviewItem(state: TacticsReviewState, id: string) {
     return { ...state, items };
 }
 
+/** Empties the review; the tactical rating, the best results and the settings stay. */
+export function clearTacticsReview(state: TacticsReviewState): TacticsReviewState {
+    return { ...state, items: {} };
+}
+
 /** Due items, most overdue first. */
 export function dueTacticsReview(state: TacticsReviewState, now = new Date()) {
     return Object.values(state.items)

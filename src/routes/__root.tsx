@@ -44,6 +44,7 @@ import { keyMapAtom } from "@/state/keybinds";
 import { useReleaseFocusAfterClick } from "@/hooks/useReleaseFocusAfterClick";
 import { TRAINING_AREAS_KEY, trainingAreasStorage } from "@/state/trainingAreas";
 import { openFile } from "@/utils/files";
+import { toggleFullscreen } from "@/utils/fullscreen";
 import { createTab, isEmptyAnalysisTab, startTab, unusedTabLike } from "@/utils/tabs";
 
 type MenuGroup = {
@@ -146,11 +147,7 @@ function RootLayout() {
     navigate({ to: "/settings" });
   }, [navigate]);
 
-  const toggleFullscreen = useCallback(async () => {
-    const currentWindow = getCurrentWindow();
-    const isFullscreen = await currentWindow.isFullscreen();
-    await currentWindow.setFullscreen(!isFullscreen);
-  }, []);
+  const switchFullscreen = useCallback(() => toggleFullscreen(getCurrentWindow()), []);
 
   const [keyMap] = useAtom(keyMapAtom);
   useReleaseFocusAfterClick();
@@ -188,6 +185,12 @@ function RootLayout() {
   const [opened, setOpened] = useState(false);
 
   const isMacOS = platform() === "macos";
+  // On macOS the menu already handles this shortcut; answering it here too would undo it.
+  useHotkeys(keyMap.TOGGLE_FULLSCREEN.keys, switchFullscreen, {
+    enabled: !isMacOS,
+    enableOnFormTags: true,
+    preventDefault: true,
+  });
 
   const menuActions: MenuGroup[] = useMemo(() => {
     const aboutOption = {
@@ -306,8 +309,8 @@ function RootLayout() {
               defaultValue: "Toggle Fullscreen",
             }),
             id: "toggle_fullscreen",
-            shortcut: isMacOS ? "Ctrl+Cmd+F" : "F11",
-            action: toggleFullscreen,
+            shortcut: keyMap.TOGGLE_FULLSCREEN.keys,
+            action: switchFullscreen,
           },
         ],
       },
@@ -364,7 +367,7 @@ function RootLayout() {
     openNewFile,
     openSettings,
     t,
-    toggleFullscreen,
+    switchFullscreen,
     toggleSidebar,
     toggleTabBar,
   ]);

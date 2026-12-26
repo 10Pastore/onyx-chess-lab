@@ -37,6 +37,27 @@ describe("engine player presets", () => {
         );
     });
 
+    it("replaces the engine's own spelling of an overridden option", () => {
+        const { settings } = applyEnginePlayerPreset(
+            [
+                { name: "UCI Elo", value: 3500 },
+                { name: "UCI LimitStrength", value: false },
+                { name: "Personality", value: "Default" },
+            ],
+            { t: "Depth", c: 1 },
+            "limited",
+            1500,
+        );
+        expect(settings.map((option) => option.name)).toEqual([
+            "Personality",
+            "MultiPV",
+            "Threads",
+            "Hash",
+            "UCI_LimitStrength",
+            "UCI_Elo",
+        ]);
+    });
+
     it("does not rewrite custom settings", () => {
         const settings = [{ name: "Hash", value: 32 }];
         expect(applyEnginePlayerPreset(settings, { t: "Nodes", c: 1000 }, "custom", 1800)).toEqual({

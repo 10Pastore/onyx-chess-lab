@@ -116,6 +116,20 @@
   flex: 1;
 }
 
+/* Drawn over the bottom edge of the header, so it takes no room when it comes and goes. */
+.progress {
+  position: relative;
+  height: 0;
+}
+
+.progress > * {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* EngineStrip.tsx reserves the height of the lines: keep LINE_HEIGHT and MORE_HEIGHT in step. */
 .lines {
   display: flex;
   flex-direction: column;
@@ -178,7 +192,8 @@
 
 .more {
   align-self: flex-start;
-  margin: 1px 8px 0 calc(3.2rem + 18px);
+  height: 18px;
+  margin: 0 8px 0 calc(3.2rem + 18px);
   font-size: 11px;
   color: var(--mantine-color-dimmed);
 }
@@ -188,7 +203,10 @@
 }
 
 .message {
-  padding: 3px 12px 5px;
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 1px 12px;
   font-size: var(--mantine-font-size-xs);
   color: var(--mantine-color-dimmed);
 }
