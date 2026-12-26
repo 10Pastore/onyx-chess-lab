@@ -195,3 +195,24 @@ jobs:
           mv out/latest.patched.json out/latest.json
           gh release upload "$TAG" "out/$asset" "out/$asset.sig" out/latest.json --clobber
           echo "Replaced $asset and $replaced updater entries with the signed installer."
+
+  # The page on GitHub shows Spanish first. latest.json keeps the text of the build, English first,
+  # because installed apps read the notes from its start. The release stays a draft.
+  release-page:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Put the Spanish notes first in the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          node scripts/release-notes.mjs --page > page.md
+          gh release edit "$TAG" --notes-file page.md

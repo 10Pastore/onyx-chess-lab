@@ -68,6 +68,28 @@ describe("changelog", () => {
         expect(releaseNotesForLanguage(releaseNotesMarkdown(en), "es-ES")).toEqual(en);
     });
 
+    it("reads both languages from a release page that shows Spanish first", () => {
+        const en = { summary: "New", sections: [{ title: "Bots", items: ["Faster"] }] };
+        const es = { summary: "Nuevo", sections: [{ title: "Bots", items: ["Más rápidos"] }] };
+        const page = [
+            "<!--",
+            releaseNotesMarkdown(en),
+            "",
+            "---",
+            "",
+            "-->",
+            "## Español",
+            releaseNotesMarkdown(es),
+            "## English",
+            releaseNotesMarkdown(en),
+            "<!-- onyx-notes:es",
+            releaseNotesMarkdown(es),
+            "-->",
+        ].join("\n");
+        expect(releaseNotesForLanguage(page, "es-ES")).toEqual(es);
+        expect(releaseNotesForLanguage(page, "en-US")).toEqual(en);
+    });
+
     it("has Spanish and English notes, newest first", () => {
         for (const item of CHANGELOG) {
             expect(item.notes.en.sections.length).toBeGreaterThan(0);

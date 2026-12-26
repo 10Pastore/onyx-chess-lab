@@ -5,6 +5,10 @@ import { appendFile, readFile } from "node:fs/promises";
 // updater shows them before installing. The Spanish notes follow in an HTML comment, hidden on the
 // release page, which the updater reads when the app is in Spanish. Keep the Markdown in sync with
 // releaseNotesMarkdown() and RELEASE_NOTES_ES_MARKER in src/utils/changelog.ts.
+//
+// With `--page` it only prints the text of the release page, which shows Spanish first and then
+// English. The page is also what the app reads on macOS and Linux, and an app in English takes
+// whatever comes before the first rule, so the page starts with the English notes in a comment.
 const [packageJsonText, changelogText] = await Promise.all([
   readFile(new URL("../package.json", import.meta.url), "utf8"),
   readFile(new URL("../src/data/changelog.json", import.meta.url), "utf8"),
@@ -25,10 +29,16 @@ function markdown(notes) {
   return lines;
 }
 
-const lines = markdown(entry.notes.en);
+const page = process.argv.includes("--page");
+// "--" cannot appear inside an HTML comment.
+const hidden = (notes) => markdown(notes).join("\n").trim().replaceAll("--", "—");
+
+const lines = page ? ["<!--", hidden(entry.notes.en), ""] : markdown(entry.notes.en);
 // After the rule, only the release page shows it; the app stops reading there.
 lines.push("---", "");
+if (page) lines.push("-->", "");
 if (entry.notes.es) lines.push("## Español", "", ...markdown(entry.notes.es));
+if (page) lines.push("## English", "", ...markdown(entry.notes.en));
 const file = (suffix) => `\`Onyx.Chess.Lab_${version}_${suffix}\``;
 lines.push(
   "## Downloads / Descargas",
@@ -46,13 +56,11 @@ lines.push(
 );
 if (entry.notes.es) {
   // The app reads the Spanish notes from here (RELEASE_NOTES_ES_MARKER), not from the visible copy.
-  // "--" cannot appear inside an HTML comment.
-  const spanish = markdown(entry.notes.es).join("\n").trim().replaceAll("--", "—");
-  lines.push("", "<!-- onyx-notes:es", spanish, "-->");
+  lines.push("", "<!-- onyx-notes:es", hidden(entry.notes.es), "-->");
 }
 const body = lines.join("\n").trim();
 
-if (process.env.GITHUB_OUTPUT) {
+if (process.env.GITHUB_OUTPUT && !page) {
   const delimiter = `NOTES_${Date.now()}`;
   await appendFile(process.env.GITHUB_OUTPUT, `body<<${delimiter}\n${body}\n${delimiter}\n`);
 }

@@ -102,7 +102,8 @@ export function releaseNotesForLanguage(markdown: string, language: string): Rel
         const spanish = parseReleaseNotesMarkdown(end >= 0 ? rest.slice(0, end) : rest);
         if (spanish.sections.length > 0 || spanish.summary) return spanish;
     }
-    return parseReleaseNotesMarkdown(markdown);
+    // The release page opens with the English notes inside a comment, before the visible Spanish.
+    return parseReleaseNotesMarkdown(markdown.replace(/^\s*<!--/, ""));
 }
 
 export function requestWhatsNew() {
